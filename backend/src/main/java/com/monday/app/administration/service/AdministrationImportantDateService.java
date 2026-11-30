@@ -5,8 +5,12 @@ import com.monday.app.administration.dto.ImportantDateDto;
 import com.monday.app.administration.dto.UpdateImportantDateRequest;
 import com.monday.app.administration.entity.AdministrationImportantDate;
 import com.monday.app.administration.repository.AdministrationImportantDateRepository;
+import com.monday.app.administration.repository.AdministrationPersonRepository;
 import com.monday.app.administration.util.AdministrationDateUtils;
+import com.monday.app.shared.cache.CacheInvalidationService;
+import com.monday.app.shared.cache.CacheNames;
 import com.monday.app.shared.exception.ResourceNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +23,21 @@ import java.util.UUID;
 public class AdministrationImportantDateService {
 
     private final AdministrationImportantDateRepository repository;
+    private AdministrationPersonRepository personRepository;
+    private CacheInvalidationService cacheInvalidationService;
 
     public AdministrationImportantDateService(AdministrationImportantDateRepository repository) {
         this.repository = repository;
+    }
+
+    @Autowired(required = false)
+    public void setPersonRepository(AdministrationPersonRepository personRepository) {
+        this.personRepository = personRepository;
+    }
+
+    @Autowired(required = false)
+    public void setCacheInvalidationService(CacheInvalidationService cacheInvalidationService) {
+        this.cacheInvalidationService = cacheInvalidationService;
     }
 
     @Transactional(readOnly = true)
@@ -62,6 +78,8 @@ public class AdministrationImportantDateService {
         d.setReminderLeadDays(req.reminderLeadDays() != null ? req.reminderLeadDays() : 1);
 
         AdministrationImportantDate saved = repository.save(d);
+        syncPersonBirthdayIfApplicable(saved);
+        evictAdminCaches();
         return toDto(saved, LocalDate.now());
     }
 
@@ -80,6 +98,10 @@ public class AdministrationImportantDateService {
         if (req.reminderLeadDays() != null) d.setReminderLeadDays(req.reminderLeadDays());
 
         AdministrationImportantDate updated = repository.update(d);
+        if (req.date() != null) {
+            syncPersonBirthdayIfApplicable(updated);
+        }
+        evictAdminCaches();
         return toDto(updated, LocalDate.now());
     }
 
@@ -88,6 +110,7 @@ public class AdministrationImportantDateService {
         repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration important date not found: " + id));
         repository.archive(id);
+        evictAdminCaches();
     }
 
     @Transactional
@@ -95,6 +118,7 @@ public class AdministrationImportantDateService {
         repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration important date not found: " + id));
         repository.unarchive(id);
+        evictAdminCaches();
     }
 
     @Transactional
@@ -102,6 +126,32 @@ public class AdministrationImportantDateService {
         repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration important date not found: " + id));
         repository.deleteById(id);
+        evictAdminCaches();
+    }
+
+    private void syncPersonBirthdayIfApplicable(AdministrationImportantDate date) {
+        if (personRepository == null || date.getPersonId() == null || date.getDate() == null) {
+            return;
+        }
+        if (!"BIRTHDAY".equalsIgnoreCase(date.getDateType())) {
+            return;
+        }
+        personRepository.findById(date.getPersonId()).ifPresent(person -> {
+            if (!date.getDate().equals(person.getBirthday())) {
+                person.setBirthday(date.getDate());
+                personRepository.update(person);
+            }
+        });
+    }
+
+    private void evictAdminCaches() {
+        if (cacheInvalidationService != null) {
+            cacheInvalidationService.evictAllAfterCommit(
+                    CacheNames.ADMIN_OVERVIEW,
+                    CacheNames.HOME_DASHBOARD,
+                    CacheNames.TODAY_AGENDA
+            );
+        }
     }
 
     @Transactional(readOnly = true)

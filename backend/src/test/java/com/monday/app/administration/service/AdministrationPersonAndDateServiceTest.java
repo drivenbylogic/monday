@@ -4,6 +4,7 @@ import com.monday.app.administration.dto.CreateImportantDateRequest;
 import com.monday.app.administration.dto.CreatePersonRequest;
 import com.monday.app.administration.dto.ImportantDateDto;
 import com.monday.app.administration.dto.PersonDto;
+import com.monday.app.administration.dto.UpdatePersonRequest;
 import com.monday.app.administration.entity.AdministrationImportantDate;
 import com.monday.app.administration.entity.AdministrationPerson;
 import com.monday.app.administration.repository.AdministrationImportantDateRepository;
@@ -105,5 +106,60 @@ class AdministrationPersonAndDateServiceTest {
         assertEquals(1, occasionsToday.size());
         assertEquals("Eleanor Birthday", occasionsToday.get(0).title());
         assertEquals(0, occasionsToday.get(0).daysRemaining());
+    }
+
+    @Test
+    void testUpdatePersonBirthdayUpdatesExistingImportantDate() {
+        UUID personId = UUID.randomUUID();
+        LocalDate oldBirthday = LocalDate.of(1992, 6, 14);
+        LocalDate newBirthday = LocalDate.of(1992, 8, 22);
+
+        AdministrationPerson existing = new AdministrationPerson(
+                personId, "Eleanor Vance", "Spouse", oldBirthday,
+                "eleanor@example.com", "Notes", null, Instant.now(), Instant.now()
+        );
+        AdministrationImportantDate existingDate = new AdministrationImportantDate(
+                UUID.randomUUID(), "Eleanor Vance's Birthday", "Annual birthday occasion for Eleanor Vance",
+                oldBirthday, "BIRTHDAY", personId, "ANNUAL", null, 3, null, Instant.now(), Instant.now()
+        );
+
+        when(personRepository.findById(personId)).thenReturn(Optional.of(existing));
+        when(personRepository.update(any(AdministrationPerson.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dateRepository.findByPersonId(personId, false)).thenReturn(List.of(existingDate));
+        when(dateRepository.update(any(AdministrationImportantDate.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdatePersonRequest req = new UpdatePersonRequest(
+                "Eleanor Smith", "Spouse", newBirthday, null, null
+        );
+        PersonDto updated = personService.update(personId, req);
+
+        assertEquals("Eleanor Smith", updated.displayName());
+        assertEquals(newBirthday, updated.birthday());
+        assertEquals(newBirthday, existingDate.getDate());
+        assertEquals("Eleanor Smith's Birthday", existingDate.getTitle());
+        verify(dateRepository, times(1)).update(existingDate);
+    }
+
+    @Test
+    void testUpdatePersonBirthdayCreatesImportantDateIfMissing() {
+        UUID personId = UUID.randomUUID();
+        LocalDate newBirthday = LocalDate.of(1990, 3, 10);
+
+        AdministrationPerson existing = new AdministrationPerson(
+                personId, "Marcus Cole", "Friend", null,
+                null, null, null, Instant.now(), Instant.now()
+        );
+
+        when(personRepository.findById(personId)).thenReturn(Optional.of(existing));
+        when(personRepository.update(any(AdministrationPerson.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(dateRepository.findByPersonId(personId, false)).thenReturn(List.of());
+
+        UpdatePersonRequest req = new UpdatePersonRequest(
+                null, null, newBirthday, null, null
+        );
+        PersonDto updated = personService.update(personId, req);
+
+        assertEquals(newBirthday, updated.birthday());
+        verify(dateRepository, times(1)).save(any(AdministrationImportantDate.class));
     }
 }

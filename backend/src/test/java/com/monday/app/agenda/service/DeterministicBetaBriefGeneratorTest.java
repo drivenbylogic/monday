@@ -123,5 +123,30 @@ class DeterministicBetaBriefGeneratorTest {
         assertNotNull(briefing.todayAtAGlance());
         assertNotNull(briefing.nextActions());
     }
+
+    @Test
+    void generate_withAdministrationOccasions_surfacesBirthdaysInBriefing() {
+        LocalDate today = LocalDate.now();
+        var birthdayToday = new DailyBriefSnapshotDto.OccasionBriefItem(
+                "occ-1", "Eleanor's Birthday", "BIRTHDAY", "Eleanor", today.minusYears(30), 0
+        );
+        var admin = new DailyBriefSnapshotDto.AdministrationModule(
+                "AVAILABLE",
+                List.of(birthdayToday),
+                List.of(birthdayToday),
+                List.of()
+        );
+        var snapshot = new DailyBriefSnapshotDto(
+                today,
+                Instant.now(),
+                "UTC",
+                new DailyBriefSnapshotDto.ModulesSnapshot(null, null, null, null, null, null, admin)
+        );
+
+        BetaDailyBriefDto briefing = generator.generate(snapshot);
+        assertNotNull(briefing);
+        assertTrue(briefing.todayAtAGlance().summary().contains("Eleanor's Birthday"));
+        assertTrue(briefing.priorities().stream().anyMatch(p -> p.title().equals("Eleanor's Birthday")));
+    }
 }
 

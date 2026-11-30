@@ -43,8 +43,22 @@ public record DailyBriefSnapshotDto(
             VehiclesModule vehicles,
 
             @JsonProperty("intelligence")
-            IntelligenceModule intelligence
-    ) {}
+            IntelligenceModule intelligence,
+
+            @JsonProperty("administration")
+            AdministrationModule administration
+    ) {
+        public ModulesSnapshot(
+                CalendarModule calendar,
+                ProjectsModule projects,
+                TasksModule tasks,
+                FinancesModule finances,
+                VehiclesModule vehicles,
+                IntelligenceModule intelligence
+        ) {
+            this(calendar, projects, tasks, finances, vehicles, intelligence, null);
+        }
+    }
 
     public record CalendarModule(
             @JsonProperty("availability")
@@ -230,6 +244,38 @@ public record DailyBriefSnapshotDto(
             String areaOfInterest,
             Instant publishedAt,
             String summarySnippet
+    ) {}
+
+    public record AdministrationModule(
+            @JsonProperty("availability")
+            String availability,
+
+            @JsonProperty("occasions_today")
+            List<OccasionBriefItem> occasionsToday,
+
+            @JsonProperty("upcoming_occasions")
+            List<OccasionBriefItem> upcomingOccasions,
+
+            @JsonProperty("upcoming_obligations")
+            List<AdminObligationBriefItem> upcomingObligations
+    ) {}
+
+    public record OccasionBriefItem(
+            String id,
+            String title,
+            String dateType,
+            String personName,
+            LocalDate date,
+            long daysRemaining
+    ) {}
+
+    public record AdminObligationBriefItem(
+            String id,
+            String name,
+            String obligationType,
+            String category,
+            LocalDate nextDueDate,
+            boolean isOverdue
     ) {}
 }
 

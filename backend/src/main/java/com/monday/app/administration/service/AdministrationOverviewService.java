@@ -70,7 +70,7 @@ public class AdministrationOverviewService {
 
         // 2. People & Occasions
         int totalPeopleCount = personRepository.countAll();
-        List<ImportantDateDto> upcomingOccasions = dateService.getUpcomingOccasions(10);
+        List<ImportantDateDto> upcomingOccasions = dateService.getDates(null, null, false);
         List<ImportantDateDto> occasionsToday = dateService.getOccasionsForDate(today);
         int upcomingOccasionsCount = (int) upcomingOccasions.stream()
                 .filter(d -> d.daysRemaining() >= 0 && d.daysRemaining() <= 30)

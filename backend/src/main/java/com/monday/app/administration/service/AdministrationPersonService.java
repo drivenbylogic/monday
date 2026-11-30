@@ -7,7 +7,10 @@ import com.monday.app.administration.entity.AdministrationImportantDate;
 import com.monday.app.administration.entity.AdministrationPerson;
 import com.monday.app.administration.repository.AdministrationImportantDateRepository;
 import com.monday.app.administration.repository.AdministrationPersonRepository;
+import com.monday.app.shared.cache.CacheInvalidationService;
+import com.monday.app.shared.cache.CacheNames;
 import com.monday.app.shared.exception.ResourceNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +22,17 @@ public class AdministrationPersonService {
 
     private final AdministrationPersonRepository personRepository;
     private final AdministrationImportantDateRepository dateRepository;
+    private CacheInvalidationService cacheInvalidationService;
 
     public AdministrationPersonService(AdministrationPersonRepository personRepository,
                                        AdministrationImportantDateRepository dateRepository) {
         this.personRepository = personRepository;
         this.dateRepository = dateRepository;
+    }
+
+    @Autowired(required = false)
+    public void setCacheInvalidationService(CacheInvalidationService cacheInvalidationService) {
+        this.cacheInvalidationService = cacheInvalidationService;
     }
 
     @Transactional(readOnly = true)
@@ -53,17 +62,10 @@ public class AdministrationPersonService {
 
         // If birthday provided, create an automatic ImportantDate occasion for this person
         if (req.birthday() != null) {
-            AdministrationImportantDate bday = new AdministrationImportantDate();
-            bday.setTitle(saved.getDisplayName() + "'s Birthday");
-            bday.setDescription("Annual birthday occasion for " + saved.getDisplayName());
-            bday.setDate(req.birthday());
-            bday.setDateType("BIRTHDAY");
-            bday.setPersonId(saved.getId());
-            bday.setRecurrenceType("ANNUAL");
-            bday.setReminderLeadDays(3);
-            dateRepository.save(bday);
+            createBirthdayOccasion(saved);
         }
 
+        evictAdminCaches();
         return toDto(saved);
     }
 
@@ -72,6 +74,8 @@ public class AdministrationPersonService {
         AdministrationPerson p = personRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration person not found: " + id));
 
+        String previousDisplayName = p.getDisplayName();
+
         if (req.displayName() != null && !req.displayName().isBlank()) p.setDisplayName(req.displayName().trim());
         if (req.relationshipLabel() != null) p.setRelationshipLabel(req.relationshipLabel().trim());
         if (req.birthday() != null) p.setBirthday(req.birthday());
@@ -79,6 +83,8 @@ public class AdministrationPersonService {
         if (req.notes() != null) p.setNotes(req.notes());
 
         AdministrationPerson updated = personRepository.update(p);
+        syncBirthdayOccasion(updated, previousDisplayName, req.birthday() != null);
+        evictAdminCaches();
         return toDto(updated);
     }
 
@@ -87,6 +93,7 @@ public class AdministrationPersonService {
         personRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration person not found: " + id));
         personRepository.archive(id);
+        evictAdminCaches();
     }
 
     @Transactional
@@ -94,6 +101,7 @@ public class AdministrationPersonService {
         personRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration person not found: " + id));
         personRepository.unarchive(id);
+        evictAdminCaches();
     }
 
     @Transactional
@@ -101,6 +109,64 @@ public class AdministrationPersonService {
         personRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Administration person not found: " + id));
         personRepository.deleteById(id);
+        evictAdminCaches();
+    }
+
+    private void createBirthdayOccasion(AdministrationPerson person) {
+        AdministrationImportantDate bday = new AdministrationImportantDate();
+        bday.setTitle(person.getDisplayName() + "'s Birthday");
+        bday.setDescription("Annual birthday occasion for " + person.getDisplayName());
+        bday.setDate(person.getBirthday());
+        bday.setDateType("BIRTHDAY");
+        bday.setPersonId(person.getId());
+        bday.setRecurrenceType("ANNUAL");
+        bday.setReminderLeadDays(3);
+        dateRepository.save(bday);
+    }
+
+    private void syncBirthdayOccasion(AdministrationPerson updated, String previousDisplayName, boolean birthdayProvided) {
+        boolean nameChanged = previousDisplayName != null && !previousDisplayName.equals(updated.getDisplayName());
+        if (!birthdayProvided && !nameChanged) {
+            return;
+        }
+
+        List<AdministrationImportantDate> birthdayOccasions = dateRepository.findByPersonId(updated.getId(), false).stream()
+                .filter(d -> "BIRTHDAY".equalsIgnoreCase(d.getDateType()))
+                .toList();
+
+        if (birthdayOccasions.isEmpty()) {
+            if (birthdayProvided && updated.getBirthday() != null) {
+                createBirthdayOccasion(updated);
+            }
+            return;
+        }
+
+        String previousDefaultTitle = previousDisplayName != null ? previousDisplayName + "'s Birthday" : null;
+        for (AdministrationImportantDate occasion : birthdayOccasions) {
+            boolean changed = false;
+            if (birthdayProvided && updated.getBirthday() != null && !updated.getBirthday().equals(occasion.getDate())) {
+                occasion.setDate(updated.getBirthday());
+                changed = true;
+            }
+            if (nameChanged && (occasion.getTitle() == null || occasion.getTitle().equals(previousDefaultTitle))) {
+                occasion.setTitle(updated.getDisplayName() + "'s Birthday");
+                occasion.setDescription("Annual birthday occasion for " + updated.getDisplayName());
+                changed = true;
+            }
+            if (changed) {
+                dateRepository.update(occasion);
+            }
+        }
+    }
+
+    private void evictAdminCaches() {
+        if (cacheInvalidationService != null) {
+            cacheInvalidationService.evictAllAfterCommit(
+                    CacheNames.ADMIN_OVERVIEW,
+                    CacheNames.HOME_DASHBOARD,
+                    CacheNames.TODAY_AGENDA
+            );
+        }
     }
 
     private PersonDto toDto(AdministrationPerson p) {

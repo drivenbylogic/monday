@@ -59,6 +59,7 @@ public class DailyBriefSnapshotService {
         DailyBriefSnapshotDto.FinancesModule finances = buildFinancesModule(dashboard);
         DailyBriefSnapshotDto.VehiclesModule vehicles = buildVehiclesModule(dashboard);
         DailyBriefSnapshotDto.IntelligenceModule intelligence = buildIntelligenceModule(dashboard);
+        DailyBriefSnapshotDto.AdministrationModule administration = buildAdministrationModule(dashboard);
 
         DailyBriefSnapshotDto.ModulesSnapshot modules = new DailyBriefSnapshotDto.ModulesSnapshot(
                 calendar,
@@ -66,7 +67,8 @@ public class DailyBriefSnapshotService {
                 tasks,
                 finances,
                 vehicles,
-                intelligence
+                intelligence,
+                administration
         );
 
         return new DailyBriefSnapshotDto(
@@ -446,6 +448,74 @@ public class DailyBriefSnapshotService {
         } catch (Exception e) {
             log.warn("Failed to assemble Intelligence module for brief snapshot: {}", e.getMessage());
             return new DailyBriefSnapshotDto.IntelligenceModule("UNAVAILABLE", Collections.emptyList());
+        }
+    }
+
+    private DailyBriefSnapshotDto.AdministrationModule buildAdministrationModule(HomeDashboardResponse dashboard) {
+        try {
+            if (dashboard.administration() == null) {
+                return new DailyBriefSnapshotDto.AdministrationModule(
+                        "UNAVAILABLE", Collections.emptyList(), Collections.emptyList(), Collections.emptyList()
+                );
+            }
+
+            List<DailyBriefSnapshotDto.OccasionBriefItem> occasionsToday = new ArrayList<>();
+            if (dashboard.administration().occasionsToday() != null) {
+                for (var occ : dashboard.administration().occasionsToday()) {
+                    occasionsToday.add(new DailyBriefSnapshotDto.OccasionBriefItem(
+                            occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
+                            truncateText(occ.title(), 120),
+                            occ.dateType(),
+                            truncateText(occ.personName(), 80),
+                            occ.date(),
+                            occ.daysRemaining()
+                    ));
+                }
+            }
+
+            List<DailyBriefSnapshotDto.OccasionBriefItem> upcomingOccasions = new ArrayList<>();
+            if (dashboard.administration().upcomingDates() != null) {
+                for (var occ : dashboard.administration().upcomingDates()) {
+                    if (occ.daysRemaining() <= 30) {
+                        upcomingOccasions.add(new DailyBriefSnapshotDto.OccasionBriefItem(
+                                occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
+                                truncateText(occ.title(), 120),
+                                occ.dateType(),
+                                truncateText(occ.personName(), 80),
+                                occ.date(),
+                                occ.daysRemaining()
+                        ));
+                    }
+                    if (upcomingOccasions.size() >= 15) break;
+                }
+            }
+
+            List<DailyBriefSnapshotDto.AdminObligationBriefItem> upcomingObligations = new ArrayList<>();
+            if (dashboard.administration().upcomingObligations() != null) {
+                for (var ob : dashboard.administration().upcomingObligations()) {
+                    upcomingObligations.add(new DailyBriefSnapshotDto.AdminObligationBriefItem(
+                            ob.id() != null ? ob.id().toString() : UUID.randomUUID().toString(),
+                            truncateText(ob.name(), 120),
+                            ob.obligationType(),
+                            ob.category(),
+                            ob.nextDueDate(),
+                            ob.isOverdue()
+                    ));
+                    if (upcomingObligations.size() >= 10) break;
+                }
+            }
+
+            return new DailyBriefSnapshotDto.AdministrationModule(
+                    "AVAILABLE",
+                    occasionsToday,
+                    upcomingOccasions,
+                    upcomingObligations
+            );
+        } catch (Exception e) {
+            log.warn("Failed to assemble Administration module for brief snapshot: {}", e.getMessage());
+            return new DailyBriefSnapshotDto.AdministrationModule(
+                    "UNAVAILABLE", Collections.emptyList(), Collections.emptyList(), Collections.emptyList()
+            );
         }
     }
 

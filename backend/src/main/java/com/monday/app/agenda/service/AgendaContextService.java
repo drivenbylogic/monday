@@ -90,7 +90,7 @@ public class AgendaContextService {
                 adm != null ? adm.obligationsDueSoonCount() : 0,
                 adm != null ? adm.obligationsOverdueCount() : 0,
                 adm != null ? adm.upcomingObligations().stream().limit(5).toList() : Collections.emptyList(),
-                adm != null ? adm.upcomingDates().stream().limit(5).toList() : Collections.emptyList(),
+                adm != null ? adm.upcomingDates().stream().limit(15).toList() : Collections.emptyList(),
                 adm != null ? adm.upcomingMaintenance().stream().limit(5).toList() : Collections.emptyList(),
                 adm != null ? adm.upcomingAppointments().stream().limit(5).toList() : Collections.emptyList(),
                 adm != null ? adm.pendingChecklistItemsCount() : 0

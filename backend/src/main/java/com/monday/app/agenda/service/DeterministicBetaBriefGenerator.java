@@ -96,6 +96,12 @@ public class DeterministicBetaBriefGenerator {
         if (maintenanceDue > 0) {
             summary.append("Vehicle service requirement flagged for review. ");
         }
+        if (m.administration() != null && m.administration().occasionsToday() != null && !m.administration().occasionsToday().isEmpty()) {
+            String occasionNames = m.administration().occasionsToday().stream()
+                    .map(DailyBriefSnapshotDto.OccasionBriefItem::title)
+                    .collect(java.util.stream.Collectors.joining(", "));
+            summary.append("Celebrating today: ").append(occasionNames).append(". ");
+        }
 
         String keyFocus;
         if (overdueCount > 0) {
@@ -190,7 +196,27 @@ public class DeterministicBetaBriefGenerator {
             }
         }
 
-        // 5. If still empty, add top due today task
+        // 5. Check Birthdays & Occasions today or within 3 days
+        if (items.size() < 5 && modules.administration() != null && modules.administration().upcomingOccasions() != null) {
+            for (var occ : modules.administration().upcomingOccasions()) {
+                if (occ.daysRemaining() <= 3) {
+                    String timing = occ.daysRemaining() == 0 ? "today" : (occ.daysRemaining() == 1 ? "tomorrow" : "in " + occ.daysRemaining() + " days");
+                    items.add(new BetaDailyBriefDto.PriorityItem(
+                            "pri-" + (count++),
+                            occ.title(),
+                            String.format("%s is %s%s.", occ.title(), timing,
+                                    occ.personName() != null && !occ.personName().isBlank() ? " (" + occ.personName() + ")" : ""),
+                            occ.daysRemaining() == 0 ? "HIGH" : "MEDIUM",
+                            "SCHEDULE",
+                            occ.id(),
+                            "Acknowledge"
+                    ));
+                    if (items.size() >= 5) break;
+                }
+            }
+        }
+
+        // 6. If still empty, add top due today task
         if (items.isEmpty() && modules.tasks() != null && modules.tasks().dueToday() != null && !modules.tasks().dueToday().isEmpty()) {
             var t = modules.tasks().dueToday().get(0);
             items.add(new BetaDailyBriefDto.PriorityItem(
