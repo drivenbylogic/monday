@@ -20,6 +20,21 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    container_name: monday_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: ./backend
@@ -33,12 +48,18 @@ services:
       - MONDAY_DB_URL=jdbc:postgresql://db:5432/monday
       - MONDAY_DB_USERNAME=postgres
       - MONDAY_DB_PASSWORD=admin
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - REDIS_SSL=${REDIS_SSL:-false}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - MONDAY_SESSION_SECURE=${MONDAY_SESSION_SECURE:-true}
       - MONDAY_SESSION_SAME_SITE=${MONDAY_SESSION_SAME_SITE:-none}
       - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-https://monday-ui-omega.vercel.app,https://monday-ui-omega.vercel.app/,http://localhost:3000,http://localhost:3000/}
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
@@ -60,3 +81,4 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:

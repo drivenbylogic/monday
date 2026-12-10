@@ -20,6 +20,10 @@ import org.springframework.security.web.context.HttpRequestResponseHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -113,5 +117,55 @@ class SessionLifecycleTest {
             }
         }
         assertTrue(clearedMondaySession, "MONDAY_SESSION cookie must be cleared with maxAge=0");
+    }
+
+    @Test
+    void testSecurityContextSerializationRoundTripForRedisSession() throws Exception {
+        UUID userId = UUID.randomUUID();
+        User user = new User();
+        user.setId(userId);
+        user.setUsername("elena.rostova");
+        user.setEmail("elena@sovereign.io");
+        user.setPasswordHash(passwordEncoder.encode("password123"));
+        user.setRole("ROLE_USER");
+
+        when(userRepository.findByUsername("elena.rostova")).thenReturn(Optional.of(user));
+
+        MockHttpServletRequest loginRequest = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        MockHttpServletResponse loginResponse = new MockHttpServletResponse();
+        authService.login(new LoginRequest("elena.rostova", "password123"), loginRequest, loginResponse);
+
+        HttpSession session = loginRequest.getSession(false);
+        assertNotNull(session);
+        SecurityContext originalContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertNotNull(originalContext);
+
+        // Simulate Redis JdkSerializationRedisSerializer round-trip across container restarts
+        byte[] serialized;
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
+             ObjectOutputStream oos = new ObjectOutputStream(baos)) {
+            oos.writeObject(originalContext);
+            serialized = baos.toByteArray();
+        }
+
+        SecurityContext deserializedContext;
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(serialized);
+             ObjectInputStream ois = new ObjectInputStream(bais)) {
+            deserializedContext = (SecurityContext) ois.readObject();
+        }
+
+        assertNotNull(deserializedContext);
+        Authentication auth = deserializedContext.getAuthentication();
+        assertNotNull(auth);
+        assertTrue(auth.isAuthenticated());
+        assertInstanceOf(MondayUserDetails.class, auth.getPrincipal());
+
+        UserResponse restoredUser = authService.getCurrentUser(auth);
+        assertNotNull(restoredUser);
+        assertEquals(userId, restoredUser.id());
+        assertEquals("elena.rostova", restoredUser.username());
+        assertEquals("elena@sovereign.io", restoredUser.email());
+        assertEquals("ROLE_USER", restoredUser.role());
     }
 }
