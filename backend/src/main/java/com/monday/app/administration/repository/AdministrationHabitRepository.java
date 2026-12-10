@@ -140,6 +140,19 @@ public class AdministrationHabitRepository {
         jdbc.update(sql, params);
     }
 
+    public void updateDisplayOrder(UUID id, UUID userId, int displayOrder) {
+        String sql = """
+                UPDATE habits
+                SET display_order = :displayOrder
+                WHERE id = :id AND (user_id = :userId OR :userId IS NULL OR user_id IS NULL)
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("id", id)
+                .addValue("userId", userId)
+                .addValue("displayOrder", displayOrder);
+        jdbc.update(sql, params);
+    }
+
     public void deleteById(UUID id) {
         jdbc.update("DELETE FROM habits WHERE id = :id", new MapSqlParameterSource("id", id));
     }

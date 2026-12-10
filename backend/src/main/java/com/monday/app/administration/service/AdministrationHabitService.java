@@ -77,6 +77,16 @@ public class AdministrationHabitService {
         }
     }
 
+    @Transactional
+    public void reorderHabits(List<UUID> habitIds) {
+        if (habitIds == null || habitIds.isEmpty()) return;
+        UUID userId = SecurityUtils.getCurrentUserId().orElse(null);
+        for (int i = 0; i < habitIds.size(); i++) {
+            habitRepository.updateDisplayOrder(habitIds.get(i), userId, i + 1);
+        }
+        evictHabitCaches();
+    }
+
     @Transactional(readOnly = true)
     public List<HabitDto> getHabits(String status, String category, UUID groupId, String search) {
         UUID userId = SecurityUtils.getCurrentUserId().orElse(null);

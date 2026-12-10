@@ -97,6 +97,9 @@ public class AdministrationHabitExecutionService {
 
         List<HabitOccurrenceDto> dtos = occurrences.stream()
                 .filter(o -> habitMap.containsKey(o.getHabitId()))
+                .sorted(Comparator
+                        .comparingInt((AdministrationHabitOccurrence o) -> habitMap.get(o.getHabitId()).getDisplayOrder())
+                        .thenComparing(o -> habitMap.get(o.getHabitId()).getName(), String.CASE_INSENSITIVE_ORDER))
                 .map(o -> toOccurrenceDto(o, habitMap.get(o.getHabitId()), groupNames))
                 .toList();
 
@@ -176,6 +179,9 @@ public class AdministrationHabitExecutionService {
 
         List<HabitOccurrenceDto> dtos = occurrences.stream()
                 .filter(o -> habitMap.containsKey(o.getHabitId()))
+                .sorted(Comparator
+                        .comparingInt((AdministrationHabitOccurrence o) -> habitMap.get(o.getHabitId()).getDisplayOrder())
+                        .thenComparing(o -> habitMap.get(o.getHabitId()).getName(), String.CASE_INSENSITIVE_ORDER))
                 .map(o -> toOccurrenceDto(o, habitMap.get(o.getHabitId()), groupNames))
                 .toList();
 
@@ -484,8 +490,14 @@ public class AdministrationHabitExecutionService {
         Map<UUID, List<AdministrationHabitLog>> logsByHabit = allLogs.stream()
                 .collect(Collectors.groupingBy(AdministrationHabitLog::getHabitId));
 
+        List<AdministrationHabit> orderedHabits = habitMap.values().stream()
+                .sorted(Comparator
+                        .comparingInt(AdministrationHabit::getDisplayOrder)
+                        .thenComparing(AdministrationHabit::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+
         List<FlexibleHabitProgressDto> result = new ArrayList<>();
-        for (AdministrationHabit h : habitMap.values()) {
+        for (AdministrationHabit h : orderedHabits) {
             AdministrationHabitScheduleVersion version = latestVersions.get(h.getId());
             String scheduleConfig = version != null ? version.getScheduleConfig() : null;
 

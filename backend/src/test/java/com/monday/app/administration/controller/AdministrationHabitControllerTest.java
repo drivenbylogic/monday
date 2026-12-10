@@ -19,6 +19,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -205,6 +206,19 @@ class AdministrationHabitControllerTest {
         mockMvc.perform(get("/api/v1/administration/habit-groups"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Morning Routine"));
+    }
+
+    @Test
+    void testReorderHabits() throws Exception {
+        UUID h1 = UUID.randomUUID();
+        UUID h2 = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/administration/habits/reorder")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitIds\":[\"" + h1 + "\",\"" + h2 + "\"]}"))
+                .andExpect(status().isNoContent());
+
+        verify(habitService).reorderHabits(List.of(h1, h2));
     }
 }
 

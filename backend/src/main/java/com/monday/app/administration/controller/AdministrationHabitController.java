@@ -63,6 +63,14 @@ public class AdministrationHabitController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    public record ReorderHabitsRequest(List<UUID> habitIds) {}
+
+    @PutMapping("/reorder")
+    public ResponseEntity<Void> reorder(@RequestBody ReorderHabitsRequest req) {
+        habitService.reorderHabits(req != null ? req.habitIds() : java.util.Collections.emptyList());
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<HabitDto> update(
             @PathVariable UUID id,
