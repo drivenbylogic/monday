@@ -137,6 +137,15 @@ Google Cloud Run is an ideal serverless container platform for Monday:
    - `MONDAY_SESSION_SECURE`: `true`
 5. Set Health Check path to `/actuator/health`.
 
+#### Scheduled Keep-Alive (Uptime Bot)
+A GitHub Actions workflow is configured at [`.github/workflows/uptime-bot.yml`](file:///.github/workflows/uptime-bot.yml) to ping `/actuator/health` every 5 minutes during the following IST windows:
+- **9:00 AM – 12:00 PM IST** (`03:30 – 06:30 UTC`)
+- **4:00 PM – 5:00 PM IST** (`10:30 – 11:30 UTC`)
+- **8:00 PM – 9:00 PM IST** (`14:30 – 15:30 UTC`)
+- **11:00 PM – 2:00 AM IST** (`17:30 – 20:30 UTC`)
+
+To activate it, add `RENDER_HEALTH_URL` (e.g. `https://<your-service>.onrender.com/actuator/health`) under **GitHub Repository Settings → Secrets and variables → Actions → Variables** (or **Secrets**).
+
 ### D. Self-Hosted VPS (EC2 / DigitalOcean / Hetzner)
 
 1. Clone repository to your server:

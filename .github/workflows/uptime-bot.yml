@@ -1,0 +1,56 @@
+name: Render Uptime Bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    # All times converted from IST (UTC+5:30) to UTC, pinging every 5 minutes.
+    #
+    # Window 1: 09:00 - 12:00 IST -> 03:30 - 06:30 UTC
+    - cron: '30-59/5 3 * * *'
+    - cron: '*/5 4-5 * * *'
+    - cron: '0-30/5 6 * * *'
+
+    # Window 2: 16:00 - 17:00 IST (4 PM - 5 PM IST) -> 10:30 - 11:30 UTC
+    - cron: '30-59/5 10 * * *'
+    - cron: '0-30/5 11 * * *'
+
+    # Window 3: 20:00 - 21:00 IST (8 PM - 9 PM IST) -> 14:30 - 15:30 UTC
+    - cron: '30-59/5 14 * * *'
+    - cron: '0-30/5 15 * * *'
+
+    # Window 4: 23:00 - 02:00 IST (11 PM - 2 AM IST next day) -> 17:30 - 20:30 UTC
+    - cron: '30-59/5 17 * * *'
+    - cron: '*/5 18-19 * * *'
+    - cron: '0-30/5 20 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-uptime-bot
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Keep Render Service Awake
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      RENDER_HEALTH_URL: ${{ vars.RENDER_HEALTH_URL || secrets.RENDER_HEALTH_URL }}
+    steps:
+      - name: Ping health endpoint
+        run: |
+          if [ -z "$RENDER_HEALTH_URL" ]; then
+            echo "::error::RENDER_HEALTH_URL is not set. Add it in GitHub Repo Settings -> Secrets and variables -> Actions (e.g., https://your-app.onrender.com/actuator/health)."
+            exit 1
+          fi
+
+          echo "Pinging $RENDER_HEALTH_URL at $(TZ='Asia/Kolkata' date '+%Y-%m-%d %H:%M:%S %Z')..."
+          response=$(curl --fail --silent --show-error --location \
+            --max-time 90 \
+            --retry 2 \
+            --retry-delay 5 \
+            --write-out "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}s" \
+            "$RENDER_HEALTH_URL")
+
+          echo "$response"
