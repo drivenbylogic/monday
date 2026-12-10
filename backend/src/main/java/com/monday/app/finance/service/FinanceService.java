@@ -1150,31 +1150,31 @@ public class FinanceService {
                 periodEnd = today.withDayOfMonth(today.lengthOfMonth());
             }
 
-            // Total expenses in this category across the budget period
+            // Total expenses in this budget envelope across the budget period
             String sqlTotalSpent = """
                 SELECT COALESCE(SUM(amount), 0) FROM transactions
-                WHERE category_id = :categoryId
+                WHERE budget_id = :budgetId
                   AND UPPER(transaction_type) = 'EXPENSE'
                   AND transaction_at >= :periodStart::date::timestamptz
                   AND transaction_at < (:periodEnd::date + INTERVAL '1 day')::timestamptz
             """;
             MapSqlParameterSource paramsTotal = new MapSqlParameterSource()
-                    .addValue("categoryId", budget.getCategoryId())
+                    .addValue("budgetId", budget.getId())
                     .addValue("periodStart", Date.valueOf(periodStart))
                     .addValue("periodEnd", Date.valueOf(periodEnd));
             BigDecimal totalSpent = jdbc.queryForObject(sqlTotalSpent, paramsTotal, BigDecimal.class);
             if (totalSpent == null) totalSpent = BigDecimal.ZERO;
 
-            // Expenses in this category done today
+            // Expenses in this budget envelope done today
             String sqlToday = """
                 SELECT COALESCE(SUM(amount), 0) FROM transactions
-                WHERE category_id = :categoryId
+                WHERE budget_id = :budgetId
                   AND UPPER(transaction_type) = 'EXPENSE'
                   AND transaction_at >= :today::date::timestamptz
                   AND transaction_at < (:today::date + INTERVAL '1 day')::timestamptz
             """;
             MapSqlParameterSource paramsToday = new MapSqlParameterSource()
-                    .addValue("categoryId", budget.getCategoryId())
+                    .addValue("budgetId", budget.getId())
                     .addValue("today", Date.valueOf(today));
             BigDecimal spentToday = jdbc.queryForObject(sqlToday, paramsToday, BigDecimal.class);
             if (spentToday == null) spentToday = BigDecimal.ZERO;
@@ -1227,13 +1227,10 @@ public class FinanceService {
 
         String sql = """
             WITH active_month_budgets AS (
-                SELECT DISTINCT ON (category_id) amount
+                SELECT amount
                 FROM budgets
                 WHERE (period_start <= :endOfMonth AND period_end >= :startOfMonth)
                    OR period_type = 'MONTHLY'
-                ORDER BY category_id,
-                         CASE WHEN period_start <= :endOfMonth AND period_end >= :startOfMonth THEN 0 ELSE 1 END,
-                         updated_at DESC
             )
             SELECT
                 (SELECT COALESCE(SUM(balance), 0) FROM finance_accounts) as "totalLiquidReserves",
@@ -1300,8 +1297,8 @@ public class FinanceService {
                   AND t.transaction_at < CURRENT_DATE::timestamp
                   AND (t.linked_entity_type IS NULL OR UPPER(t.linked_entity_type) != 'COMMITMENT')
                   AND t.description NOT ILIKE '%settlement%'
-                  AND (t.category_id IS NULL OR t.category_id NOT IN (
-                      SELECT category_id FROM budgets
+                  AND (t.budget_id IS NULL OR t.budget_id NOT IN (
+                      SELECT id FROM budgets
                       WHERE (period_start <= CURRENT_DATE AND period_end >= CURRENT_DATE)
                          OR period_type = 'MONTHLY'
                   ))
@@ -1318,8 +1315,8 @@ public class FinanceService {
                   AND t.transaction_at < (CURRENT_DATE + INTERVAL '1 day')::timestamp
                   AND (t.linked_entity_type IS NULL OR UPPER(t.linked_entity_type) != 'COMMITMENT')
                   AND t.description NOT ILIKE '%settlement%'
-                  AND (t.category_id IS NULL OR t.category_id NOT IN (
-                      SELECT category_id FROM budgets
+                  AND (t.budget_id IS NULL OR t.budget_id NOT IN (
+                      SELECT id FROM budgets
                       WHERE (period_start <= CURRENT_DATE AND period_end >= CURRENT_DATE)
                          OR period_type = 'MONTHLY'
                   ))
@@ -1399,17 +1396,10 @@ public class FinanceService {
 
         // Monthly Cap (from budgets active in this month, or fallback to allowance)
         String capSql = """
-            WITH month_budgets AS (
-                SELECT DISTINCT ON (b.category_id)
-                       b.amount as budget_amount
-                FROM budgets b
-                WHERE (b.period_start <= :endOfMonth AND b.period_end >= :startOfMonth)
-                   OR b.period_type = 'MONTHLY'
-                ORDER BY b.category_id,
-                         CASE WHEN b.period_start <= :endOfMonth AND b.period_end >= :startOfMonth THEN 0 ELSE 1 END,
-                         b.updated_at DESC
-            )
-            SELECT COALESCE(SUM(budget_amount), 0) FROM month_budgets
+            SELECT COALESCE(SUM(b.amount), 0)
+            FROM budgets b
+            WHERE (b.period_start <= :endOfMonth AND b.period_end >= :startOfMonth)
+               OR b.period_type = 'MONTHLY'
         """;
         BigDecimal budgetedCap = jdbc.queryForObject(capSql,
                 new MapSqlParameterSource().addValue("startOfMonth", Date.valueOf(startOfMonth)).addValue("endOfMonth", Date.valueOf(endOfMonth)),
@@ -1437,16 +1427,12 @@ public class FinanceService {
                 GROUP BY t.category_id, bc.name
             ),
             month_budgets AS (
-                SELECT DISTINCT ON (b.category_id)
-                       b.category_id,
-                       b.name as budget_name,
-                       b.amount as budget_amount
+                SELECT b.category_id,
+                       SUM(b.amount) as budget_amount
                 FROM budgets b
                 WHERE (b.period_start <= :endOfMonth AND b.period_end >= :startOfMonth)
                    OR b.period_type = 'MONTHLY'
-                ORDER BY b.category_id,
-                         CASE WHEN b.period_start <= :endOfMonth AND b.period_end >= :startOfMonth THEN 0 ELSE 1 END,
-                         b.updated_at DESC
+                GROUP BY b.category_id
             )
             SELECT
                 COALESCE(ce.category_id, mb.category_id) as category_id,

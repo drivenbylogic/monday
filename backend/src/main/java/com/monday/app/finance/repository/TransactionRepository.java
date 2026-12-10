@@ -123,6 +123,24 @@ public class TransactionRepository {
     }
 
     /**
+     * Sum of expenses for a specific budget envelope within a date range.
+     */
+    public BigDecimal sumExpensesByBudgetAndPeriod(UUID budgetId, LocalDate periodStart, LocalDate periodEnd) {
+        String sql = """
+                SELECT COALESCE(SUM(amount), 0) FROM transactions
+                WHERE budget_id = :budgetId
+                  AND UPPER(transaction_type) = 'EXPENSE'
+                  AND transaction_at >= :periodStart::date::timestamptz
+                  AND transaction_at < (:periodEnd::date + INTERVAL '1 day')::timestamptz
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("budgetId", budgetId)
+                .addValue("periodStart", java.sql.Date.valueOf(periodStart))
+                .addValue("periodEnd", java.sql.Date.valueOf(periodEnd));
+        return jdbc.queryForObject(sql, params, BigDecimal.class);
+    }
+
+    /**
      * Sum of expenses for a specific category within a date range (for safe-to-spend).
      */
     public BigDecimal sumExpensesByCategoryAndPeriod(UUID categoryId, LocalDate periodStart, LocalDate periodEnd) {

@@ -3,6 +3,8 @@ package com.monday.app.finance.service;
 import com.monday.app.event.repository.EventRepository;
 import com.monday.app.finance.dto.EmiConversionRequest;
 import com.monday.app.finance.dto.EmiConversionResult;
+import com.monday.app.finance.dto.SafeToSpend;
+import com.monday.app.finance.entity.Budget;
 import com.monday.app.finance.entity.BudgetCategory;
 import com.monday.app.finance.entity.CreditAccount;
 import com.monday.app.finance.entity.Transaction;
@@ -204,6 +206,46 @@ class FinanceServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 financeService.convertToEmi(txId, new EmiConversionRequest(3, null, null, null))
         );
+    }
+
+    @Test
+    void calculateSafeToSpend_weighsExpensesByBudgetEnvelopeNotCategory() {
+        UUID sharedCategoryId = UUID.randomUUID();
+        UUID budgetAId = UUID.randomUUID();
+        UUID budgetBId = UUID.randomUUID();
+
+        BudgetCategory category = new BudgetCategory(sharedCategoryId, "Food", "Food expenses", "ACTIVE", Instant.now(), Instant.now());
+        LocalDate start = LocalDate.now().withDayOfMonth(1);
+        LocalDate end = LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth());
+
+        Budget budgetA = new Budget(budgetAId, "Groceries", sharedCategoryId, start, end, new BigDecimal("10000.00"), "MONTHLY", Instant.now(), Instant.now());
+        Budget budgetB = new Budget(budgetBId, "Dining Out", sharedCategoryId, start, end, new BigDecimal("5000.00"), "MONTHLY", Instant.now(), Instant.now());
+
+        when(budgetRepository.findActiveForDate(any(LocalDate.class))).thenReturn(List.of(budgetA, budgetB));
+        when(categoryRepository.findById(sharedCategoryId)).thenReturn(Optional.of(category));
+        when(jdbc.queryForObject(
+                argThat((String sql) -> sql != null && sql.contains("WHERE budget_id = :budgetId")),
+                argThat((org.springframework.jdbc.core.namedparam.MapSqlParameterSource params) ->
+                        params != null && budgetAId.equals(params.getValue("budgetId"))),
+                eq(BigDecimal.class)))
+                .thenReturn(new BigDecimal("2500.00"), new BigDecimal("500.00"));
+        when(jdbc.queryForObject(
+                argThat((String sql) -> sql != null && sql.contains("WHERE budget_id = :budgetId")),
+                argThat((org.springframework.jdbc.core.namedparam.MapSqlParameterSource params) ->
+                        params != null && budgetBId.equals(params.getValue("budgetId"))),
+                eq(BigDecimal.class)))
+                .thenReturn(BigDecimal.ZERO, BigDecimal.ZERO);
+
+        List<SafeToSpend> results = financeService.calculateSafeToSpend();
+
+        assertEquals(2, results.size());
+        assertEquals(budgetAId, results.get(0).budgetId());
+        assertEquals(new BigDecimal("2500.00"), results.get(0).spentAmount());
+        assertEquals(new BigDecimal("7500.00"), results.get(0).remainingBudget());
+
+        assertEquals(budgetBId, results.get(1).budgetId());
+        assertEquals(BigDecimal.ZERO, results.get(1).spentAmount());
+        assertEquals(new BigDecimal("5000.00"), results.get(1).remainingBudget());
     }
 }
 
