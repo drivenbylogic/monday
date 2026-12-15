@@ -121,7 +121,10 @@ public class AdministrationPersonService {
         bday.setPersonId(person.getId());
         bday.setRecurrenceType("ANNUAL");
         bday.setReminderLeadDays(3);
-        dateRepository.save(bday);
+        AdministrationImportantDate savedBday = dateRepository.save(bday);
+        if (savedBday != null && savedBday.getId() != null) {
+            dateRepository.replaceLinkedPeople(savedBday.getId(), List.of(person.getId()));
+        }
     }
 
     private void syncBirthdayOccasion(AdministrationPerson updated, String previousDisplayName, boolean birthdayProvided) {

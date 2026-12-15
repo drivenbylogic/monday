@@ -162,4 +162,45 @@ class AdministrationPersonAndDateServiceTest {
         assertEquals(newBirthday, updated.birthday());
         verify(dateRepository, times(1)).save(any(AdministrationImportantDate.class));
     }
+
+    @Test
+    void testCreateImportantDateWithMultiplePeopleLinksAllPeople() {
+        UUID person1 = UUID.randomUUID();
+        UUID person2 = UUID.randomUUID();
+        UUID dateId = UUID.randomUUID();
+        LocalDate anniversary = LocalDate.of(2020, 11, 22);
+
+        CreateImportantDateRequest req = new CreateImportantDateRequest(
+                "Wedding Anniversary",
+                "Family celebration",
+                anniversary,
+                null,
+                "ANNIVERSARY",
+                null,
+                List.of(person1, person2),
+                "ANNUAL",
+                null,
+                7
+        );
+
+        when(dateRepository.save(any(AdministrationImportantDate.class))).thenAnswer(inv -> {
+            AdministrationImportantDate d = inv.getArgument(0);
+            d.setId(dateId);
+            return d;
+        });
+        when(dateRepository.findLinkedPeopleByDateIds(List.of(dateId))).thenReturn(
+                java.util.Map.of(dateId, List.of(
+                        new AdministrationImportantDateRepository.LinkedPerson(person1, "Alice"),
+                        new AdministrationImportantDateRepository.LinkedPerson(person2, "Bob")
+                ))
+        );
+
+        ImportantDateDto created = dateService.create(req);
+
+        assertEquals(List.of(person1, person2), created.personIds());
+        assertEquals(List.of("Alice", "Bob"), created.personNames());
+        assertEquals("Alice, Bob", created.personName());
+        assertEquals(person1, created.personId());
+        verify(dateRepository, times(1)).replaceLinkedPeople(dateId, List.of(person1, person2));
+    }
 }

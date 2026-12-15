@@ -10,7 +10,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -71,8 +76,19 @@ public class AdministrationImportantDateRepository {
 
     public List<AdministrationImportantDate> findByPersonId(UUID personId, boolean includeArchived) {
         String sql = includeArchived
-                ? "SELECT * FROM administration_important_dates WHERE person_id = :personId ORDER BY date ASC"
-                : "SELECT * FROM administration_important_dates WHERE person_id = :personId AND archived_at IS NULL ORDER BY date ASC";
+                ? """
+                  SELECT DISTINCT d.* FROM administration_important_dates d
+                  LEFT JOIN administration_important_date_people dp ON dp.important_date_id = d.id
+                  WHERE d.person_id = :personId OR dp.person_id = :personId
+                  ORDER BY d.date ASC
+                  """
+                : """
+                  SELECT DISTINCT d.* FROM administration_important_dates d
+                  LEFT JOIN administration_important_date_people dp ON dp.important_date_id = d.id
+                  WHERE (d.person_id = :personId OR dp.person_id = :personId)
+                    AND d.archived_at IS NULL
+                  ORDER BY d.date ASC
+                  """;
         return jdbc.query(sql, new MapSqlParameterSource("personId", personId), DateRowMapper.INSTANCE);
     }
 
@@ -125,6 +141,54 @@ public class AdministrationImportantDateRepository {
         String sql = "SELECT display_name FROM administration_people WHERE id = :personId";
         List<String> names = jdbc.query(sql, new MapSqlParameterSource("personId", personId), (rs, rowNum) -> rs.getString("display_name"));
         return names.isEmpty() ? null : names.get(0);
+    }
+
+    public record LinkedPerson(UUID id, String displayName) {}
+
+    public void replaceLinkedPeople(UUID importantDateId, List<UUID> personIds) {
+        if (importantDateId == null) return;
+        jdbc.update("DELETE FROM administration_important_date_people WHERE important_date_id = :dateId",
+                new MapSqlParameterSource("dateId", importantDateId));
+        if (personIds == null || personIds.isEmpty()) {
+            return;
+        }
+        List<UUID> distinctIds = personIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return;
+        }
+        String insertSql = """
+                INSERT INTO administration_important_date_people (important_date_id, person_id)
+                VALUES (:dateId, :personId)
+                ON CONFLICT (important_date_id, person_id) DO NOTHING
+                """;
+        MapSqlParameterSource[] batch = distinctIds.stream()
+                .map(pid -> new MapSqlParameterSource()
+                        .addValue("dateId", importantDateId)
+                        .addValue("personId", pid))
+                .toArray(MapSqlParameterSource[]::new);
+        jdbc.batchUpdate(insertSql, batch);
+    }
+
+    public Map<UUID, List<LinkedPerson>> findLinkedPeopleByDateIds(List<UUID> dateIds) {
+        if (dateIds == null || dateIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        String sql = """
+                SELECT dp.important_date_id, p.id AS person_id, p.display_name
+                FROM administration_important_date_people dp
+                JOIN administration_people p ON p.id = dp.person_id
+                WHERE dp.important_date_id IN (:dateIds)
+                ORDER BY dp.created_at ASC, p.display_name ASC
+                """;
+        Map<UUID, List<LinkedPerson>> result = new LinkedHashMap<>();
+        jdbc.query(sql, new MapSqlParameterSource("dateIds", dateIds), rs -> {
+            UUID dateId = UUID.fromString(rs.getString("important_date_id"));
+            UUID personId = UUID.fromString(rs.getString("person_id"));
+            String displayName = rs.getString("display_name");
+            result.computeIfAbsent(dateId, k -> new ArrayList<>())
+                    .add(new LinkedPerson(personId, displayName));
+        });
+        return result;
     }
 
     private MapSqlParameterSource toParams(AdministrationImportantDate d) {

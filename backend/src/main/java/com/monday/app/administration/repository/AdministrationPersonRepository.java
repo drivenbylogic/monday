@@ -104,7 +104,13 @@ public class AdministrationPersonRepository {
     }
 
     public int countOccasions(UUID personId) {
-        String sql = "SELECT COUNT(*) FROM administration_important_dates WHERE person_id = :personId AND archived_at IS NULL";
+        String sql = """
+                SELECT COUNT(DISTINCT d.id)
+                FROM administration_important_dates d
+                LEFT JOIN administration_important_date_people dp ON dp.important_date_id = d.id
+                WHERE (d.person_id = :personId OR dp.person_id = :personId)
+                  AND d.archived_at IS NULL
+                """;
         Integer count = jdbc.queryForObject(sql, new MapSqlParameterSource("personId", personId), Integer.class);
         return count != null ? count : 0;
     }
