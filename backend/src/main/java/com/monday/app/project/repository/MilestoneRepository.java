@@ -67,6 +67,13 @@ public class MilestoneRepository {
         return jdbc.query(sql, new MapSqlParameterSource("projectId", projectId), MilestoneRowMapper.INSTANCE);
     }
 
+    public List<Milestone> findImpendingMilestones(Instant targetDate) {
+        Instant startOfToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant();
+        return findImpendingMilestones(startOfToday, targetDate);
+    }
+
     public List<Milestone> findImpendingMilestones(Instant fromDate, Instant targetDate) {
         String sql = """
                 SELECT * FROM milestones

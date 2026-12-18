@@ -454,7 +454,7 @@ public class HomeDashboardService {
         Map<UUID, String> projectNames = allProjects.stream()
                 .collect(Collectors.toMap(Project::getId, Project::getName, (a, b) -> a));
 
-        List<Milestone> rawMilestones = milestoneRepository.findImpendingMilestones(startOfDay.plus(14, ChronoUnit.DAYS));
+        List<Milestone> rawMilestones = milestoneRepository.findImpendingMilestones(startOfDay, startOfDay.plus(30, ChronoUnit.DAYS));
         List<MilestoneSummaryDto> upcomingMilestones = rawMilestones.stream()
                 .map(m -> new MilestoneSummaryDto(
                         m.getId(),
