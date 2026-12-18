@@ -47,7 +47,7 @@ jobs:
 
           echo "Pinging $RENDER_HEALTH_URL at $(TZ='Asia/Kolkata' date '+%Y-%m-%d %H:%M:%S %Z')..."
           response=$(curl --fail --silent --show-error --location \
-            --max-time 90 \
+            --max-time 180 \
             --retry 2 \
             --retry-delay 5 \
             --write-out "\nHTTP_STATUS:%{http_code}\nTIME_TOTAL:%{time_total}s" \
