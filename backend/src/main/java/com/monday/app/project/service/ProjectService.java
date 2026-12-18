@@ -251,6 +251,8 @@ public class ProjectService {
                 mDto.setDescription(m.getDescription());
                 mDto.setPriority(m.getPriority() != null ? m.getPriority() : "MEDIUM");
                 mDto.setDueAt(m.getDueAt());
+                mDto.setArchived(m.isArchived());
+                mDto.setArchivedAt(m.getArchivedAt());
 
                 if (m.getDueAt() != null) {
                     mDto.setDueDate(shortDateFmt.format(m.getDueAt()));
@@ -267,7 +269,7 @@ public class ProjectService {
                     mDto.setStatus("Active");
                 }
 
-                if (firstActiveMilestone == null && !"Shipped".equals(mDto.getStatus())) {
+                if (firstActiveMilestone == null && !m.isArchived() && !"Shipped".equals(mDto.getStatus())) {
                     firstActiveMilestone = m;
                 }
 
@@ -468,7 +470,18 @@ public class ProjectService {
     }
 
     public List<Milestone> getImpendingMilestones() {
-        return milestoneRepository.findImpendingMilestones(Instant.now().plus(14, ChronoUnit.DAYS));
+        Instant startOfToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant();
+        Instant thirtyDaysOut = Instant.now().plus(30, ChronoUnit.DAYS);
+        return milestoneRepository.findImpendingMilestones(startOfToday, thirtyDaysOut);
+    }
+
+    public List<Milestone> getPastIncompleteMilestones() {
+        Instant startOfToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+                .atStartOfDay(java.time.ZoneOffset.UTC)
+                .toInstant();
+        return milestoneRepository.findPastIncompleteMilestones(startOfToday);
     }
 
     public List<Task> getExecutionQueue() {

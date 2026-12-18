@@ -26,8 +26,8 @@ public class MilestoneRepository {
     public Milestone save(Milestone milestone) {
         UUID id = milestone.getId() != null ? milestone.getId() : UUID.randomUUID();
         String sql = """
-                INSERT INTO milestones (id, project_id, name, description, status, priority, start_at, due_at, completed_at)
-                VALUES (:id, :projectId, :name, :description, :status, :priority, :startAt, :dueAt, :completedAt)
+                INSERT INTO milestones (id, project_id, name, description, status, priority, start_at, due_at, completed_at, archived, archived_at)
+                VALUES (:id, :projectId, :name, :description, :status, :priority, :startAt, :dueAt, :completedAt, :archived, :archivedAt)
                 RETURNING *
                 """;
         return jdbc.queryForObject(sql, toParams(id, milestone), MilestoneRowMapper.INSTANCE);
@@ -42,7 +42,9 @@ public class MilestoneRepository {
                     priority = :priority,
                     start_at = :startAt,
                     due_at = :dueAt,
-                    completed_at = :completedAt
+                    completed_at = :completedAt,
+                    archived = :archived,
+                    archived_at = :archivedAt
                 WHERE id = :id
                 RETURNING *
                 """;
@@ -65,18 +67,41 @@ public class MilestoneRepository {
         return jdbc.query(sql, new MapSqlParameterSource("projectId", projectId), MilestoneRowMapper.INSTANCE);
     }
 
-    public List<Milestone> findImpendingMilestones(Instant targetDate) {
+    public List<Milestone> findImpendingMilestones(Instant fromDate, Instant targetDate) {
         String sql = """
                 SELECT * FROM milestones
-                WHERE due_at <= :targetDate
+                WHERE due_at >= :fromDate
+                  AND due_at <= :targetDate
+                  AND archived = FALSE
                   AND status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY due_at ASC NULLS LAST
                 """;
-        return jdbc.query(sql, new MapSqlParameterSource("targetDate", Timestamp.from(targetDate)), MilestoneRowMapper.INSTANCE);
+        return jdbc.query(
+                sql,
+                new MapSqlParameterSource()
+                        .addValue("fromDate", Timestamp.from(fromDate))
+                        .addValue("targetDate", Timestamp.from(targetDate)),
+                MilestoneRowMapper.INSTANCE
+        );
+    }
+
+    public List<Milestone> findPastIncompleteMilestones(Instant beforeDate) {
+        String sql = """
+                SELECT * FROM milestones
+                WHERE due_at < :beforeDate
+                  AND archived = FALSE
+                  AND status NOT IN ('COMPLETED', 'CANCELLED')
+                ORDER BY due_at DESC NULLS LAST
+                """;
+        return jdbc.query(
+                sql,
+                new MapSqlParameterSource("beforeDate", Timestamp.from(beforeDate)),
+                MilestoneRowMapper.INSTANCE
+        );
     }
 
     public int countActiveMilestones() {
-        String sql = "SELECT COUNT(*) FROM milestones WHERE status NOT IN ('COMPLETED', 'CANCELLED')";
+        String sql = "SELECT COUNT(*) FROM milestones WHERE archived = FALSE AND status NOT IN ('COMPLETED', 'CANCELLED')";
         Integer count = jdbc.queryForObject(sql, new MapSqlParameterSource(), Integer.class);
         return count != null ? count : 0;
     }
@@ -93,6 +118,7 @@ public class MilestoneRepository {
         String sql = """
                 SELECT * FROM milestones
                 WHERE project_id = :projectId
+                  AND archived = FALSE
                   AND status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY due_at ASC NULLS LAST
                 LIMIT 1
@@ -107,6 +133,7 @@ public class MilestoneRepository {
                 SELECT DISTINCT ON (project_id) *
                 FROM milestones
                 WHERE project_id IN (:projectIds)
+                  AND archived = FALSE
                   AND status NOT IN ('COMPLETED', 'CANCELLED')
                 ORDER BY project_id, due_at ASC NULLS LAST, id
                 """;
@@ -131,7 +158,9 @@ public class MilestoneRepository {
                 .addValue("priority", m.getPriority())
                 .addValue("startAt", m.getStartAt() != null ? Timestamp.from(m.getStartAt()) : null)
                 .addValue("dueAt", m.getDueAt() != null ? Timestamp.from(m.getDueAt()) : null)
-                .addValue("completedAt", m.getCompletedAt() != null ? Timestamp.from(m.getCompletedAt()) : null);
+                .addValue("completedAt", m.getCompletedAt() != null ? Timestamp.from(m.getCompletedAt()) : null)
+                .addValue("archived", m.isArchived())
+                .addValue("archivedAt", m.getArchivedAt() != null ? Timestamp.from(m.getArchivedAt()) : null);
     }
 
     static final class MilestoneRowMapper implements RowMapper<Milestone> {
@@ -149,6 +178,8 @@ public class MilestoneRepository {
                     rs.getTimestamp("start_at") != null ? rs.getTimestamp("start_at").toInstant() : null,
                     rs.getTimestamp("due_at") != null ? rs.getTimestamp("due_at").toInstant() : null,
                     rs.getTimestamp("completed_at") != null ? rs.getTimestamp("completed_at").toInstant() : null,
+                    rs.getBoolean("archived"),
+                    rs.getTimestamp("archived_at") != null ? rs.getTimestamp("archived_at").toInstant() : null,
                     rs.getTimestamp("created_at").toInstant(),
                     rs.getTimestamp("updated_at").toInstant()
             );

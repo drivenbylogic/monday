@@ -41,6 +41,16 @@ public class MilestoneController {
         return ResponseEntity.ok(milestoneService.update(id, milestone));
     }
 
+    @RequestMapping(value = "/{id}/archive", method = {RequestMethod.PATCH, RequestMethod.POST})
+    public ResponseEntity<Milestone> archiveMilestone(@PathVariable UUID id) {
+        return ResponseEntity.ok(milestoneService.archive(id));
+    }
+
+    @RequestMapping(value = "/{id}/unarchive", method = {RequestMethod.PATCH, RequestMethod.POST})
+    public ResponseEntity<Milestone> unarchiveMilestone(@PathVariable UUID id) {
+        return ResponseEntity.ok(milestoneService.unarchive(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMilestone(@PathVariable UUID id) {
         milestoneService.delete(id);

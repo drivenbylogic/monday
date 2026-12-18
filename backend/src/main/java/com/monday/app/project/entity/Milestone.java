@@ -17,6 +17,8 @@ public final class Milestone {
     private Instant startAt;
     private Instant dueAt;
     private Instant completedAt;
+    private boolean archived;
+    private Instant archivedAt;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -24,7 +26,8 @@ public final class Milestone {
 
     public Milestone(UUID id, UUID projectId, String name, String description,
                      String status, String priority, Instant startAt, Instant dueAt,
-                     Instant completedAt, Instant createdAt, Instant updatedAt) {
+                     Instant completedAt, boolean archived, Instant archivedAt,
+                     Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.projectId = projectId;
         this.name = name;
@@ -34,6 +37,8 @@ public final class Milestone {
         this.startAt = startAt;
         this.dueAt = dueAt;
         this.completedAt = completedAt;
+        this.archived = archived;
+        this.archivedAt = archivedAt;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -64,6 +69,12 @@ public final class Milestone {
 
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+
+    public boolean isArchived() { return archived; }
+    public void setArchived(boolean archived) { this.archived = archived; }
+
+    public Instant getArchivedAt() { return archivedAt; }
+    public void setArchivedAt(Instant archivedAt) { this.archivedAt = archivedAt; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

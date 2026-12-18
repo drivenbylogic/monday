@@ -15,6 +15,8 @@ public class MilestoneRoadmapDto {
     private Instant dueAt;
     private String status;
     private String priority;
+    private boolean archived;
+    private Instant archivedAt;
     private List<MilestoneTaskDto> tasks = new ArrayList<>();
 
     public MilestoneRoadmapDto() {}
@@ -54,6 +56,12 @@ public class MilestoneRoadmapDto {
 
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }
+
+    public boolean isArchived() { return archived; }
+    public void setArchived(boolean archived) { this.archived = archived; }
+
+    public Instant getArchivedAt() { return archivedAt; }
+    public void setArchivedAt(Instant archivedAt) { this.archivedAt = archivedAt; }
 
     public List<MilestoneTaskDto> getTasks() { return tasks; }
     public void setTasks(List<MilestoneTaskDto> tasks) {

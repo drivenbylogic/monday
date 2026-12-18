@@ -73,6 +73,11 @@ public class ProjectController {
         return ResponseEntity.ok(projectService.getImpendingMilestones());
     }
 
+    @GetMapping("/milestones/past-incomplete")
+    public ResponseEntity<List<Milestone>> getPastIncompleteMilestones() {
+        return ResponseEntity.ok(projectService.getPastIncompleteMilestones());
+    }
+
     @GetMapping("/milestones/{id}/tasks")
     public ResponseEntity<List<Task>> getTasksForMilestone(@PathVariable UUID id) {
         return ResponseEntity.ok(projectService.getTasksByMilestoneId(id));

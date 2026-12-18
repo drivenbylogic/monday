@@ -156,4 +156,23 @@ class TaskServiceTest {
 
         assertThrows(BusinessRuleException.class, () -> taskService.update(taskId, updated));
     }
+
+    @Test
+    void create_onArchivedMilestone_throwsBusinessRuleException() {
+        UUID milestoneId = UUID.randomUUID();
+        Milestone milestone = new Milestone();
+        milestone.setId(milestoneId);
+        milestone.setProjectId(UUID.randomUUID());
+        milestone.setArchived(true);
+
+        when(milestoneRepository.findById(milestoneId)).thenReturn(Optional.of(milestone));
+
+        Task task = new Task();
+        task.setTitle("Blocked task");
+        task.setMilestoneId(milestoneId);
+
+        BusinessRuleException ex = assertThrows(BusinessRuleException.class, () -> taskService.create(task));
+        assertTrue(ex.getMessage().toLowerCase().contains("archived"));
+        verify(taskRepository, never()).save(any());
+    }
 }

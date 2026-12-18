@@ -119,6 +119,30 @@ public class MilestoneService {
     }
 
     @Transactional
+    public Milestone archive(UUID id) {
+        Milestone existing = milestoneRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Milestone", id));
+        existing.setArchived(true);
+        if (existing.getArchivedAt() == null) {
+            existing.setArchivedAt(Instant.now());
+        }
+        Milestone saved = milestoneRepository.update(existing);
+        evictMetrics();
+        return saved;
+    }
+
+    @Transactional
+    public Milestone unarchive(UUID id) {
+        Milestone existing = milestoneRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Milestone", id));
+        existing.setArchived(false);
+        existing.setArchivedAt(null);
+        Milestone saved = milestoneRepository.update(existing);
+        evictMetrics();
+        return saved;
+    }
+
+    @Transactional
     public void delete(UUID id) {
         milestoneRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Milestone", id));

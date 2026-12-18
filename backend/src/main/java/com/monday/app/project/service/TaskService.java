@@ -89,6 +89,10 @@ public class TaskService {
         if (updated.getMilestoneId() != null) {
             var milestone = milestoneRepository.findById(updated.getMilestoneId())
                     .orElseThrow(() -> new ResourceNotFoundException("Milestone", updated.getMilestoneId()));
+            if (milestone.isArchived() && !updated.getMilestoneId().equals(existing.getMilestoneId())) {
+                throw new BusinessRuleException("MILESTONE_ARCHIVED",
+                        "Cannot assign tasks to an archived milestone");
+            }
             existing.setMilestoneId(updated.getMilestoneId());
             if (updated.getProjectId() != null) {
                 if (!milestone.getProjectId().equals(updated.getProjectId())) {
@@ -248,6 +252,10 @@ public class TaskService {
         if (task.getMilestoneId() != null) {
             var milestone = milestoneRepository.findById(task.getMilestoneId())
                     .orElseThrow(() -> new ResourceNotFoundException("Milestone", task.getMilestoneId()));
+            if (milestone.isArchived()) {
+                throw new BusinessRuleException("MILESTONE_ARCHIVED",
+                        "Cannot add tasks to an archived milestone");
+            }
             // If project is not explicitly provided, infer it directly from the milestone
             if (task.getProjectId() == null) {
                 task.setProjectId(milestone.getProjectId());
