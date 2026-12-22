@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BetaBriefGenerationService {
 
     private static final Logger log = LoggerFactory.getLogger(BetaBriefGenerationService.class);
+    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final DailyBriefSnapshotService snapshotService;
     private final DeterministicBetaBriefGenerator deterministicGenerator;
@@ -75,11 +76,9 @@ public class BetaBriefGenerationService {
     }
 
     public BetaDailyBriefResponse getBrief(LocalDate date, ZoneId zoneId) {
+        zoneId = IST_ZONE;
         if (date == null) {
-            date = LocalDate.now(zoneId != null ? zoneId : ZoneId.systemDefault());
-        }
-        if (zoneId == null) {
-            zoneId = ZoneId.of("UTC");
+            date = LocalDate.now(zoneId);
         }
 
         Optional<BetaDailyBrief> existing = briefRepository.findByDate(date);
@@ -101,11 +100,9 @@ public class BetaBriefGenerationService {
     }
 
     public BetaDailyBriefResponse generateBrief(LocalDate date, ZoneId zoneId, boolean forceRegenerate) {
+        zoneId = IST_ZONE;
         if (date == null) {
-            date = LocalDate.now(zoneId != null ? zoneId : ZoneId.systemDefault());
-        }
-        if (zoneId == null) {
-            zoneId = ZoneId.of("UTC");
+            date = LocalDate.now(zoneId);
         }
 
         final LocalDate effectiveDate = date;
@@ -220,11 +217,9 @@ public class BetaBriefGenerationService {
     }
 
     public DailyBriefSnapshotDto getSnapshot(LocalDate date, ZoneId zoneId) {
+        zoneId = IST_ZONE;
         if (date == null) {
-            date = LocalDate.now(zoneId != null ? zoneId : ZoneId.systemDefault());
-        }
-        if (zoneId == null) {
-            zoneId = ZoneId.of("UTC");
+            date = LocalDate.now(zoneId);
         }
         return snapshotService.buildSnapshot(date, zoneId);
     }

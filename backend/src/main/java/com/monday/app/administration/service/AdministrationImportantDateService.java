@@ -186,6 +186,15 @@ public class AdministrationImportantDateService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ImportantDateDto> getUpcomingOccasionsForDate(LocalDate referenceDate, int maxDaysAhead) {
+        if (referenceDate == null) referenceDate = LocalDate.now();
+        return toDtos(repository.findAll(false), referenceDate).stream()
+                .filter(dto -> dto.daysRemaining() >= 0 && dto.daysRemaining() <= maxDaysAhead)
+                .sorted(Comparator.comparingLong(ImportantDateDto::daysRemaining))
+                .toList();
+    }
+
     private List<ImportantDateDto> toDtos(List<AdministrationImportantDate> dates, LocalDate today) {
         if (dates == null || dates.isEmpty()) {
             return List.of();

@@ -1,5 +1,7 @@
 package com.monday.app.agenda.service;
 
+import com.monday.app.administration.dto.ImportantDateDto;
+import com.monday.app.administration.service.AdministrationImportantDateService;
 import com.monday.app.agenda.dto.*;
 import com.monday.app.intelligence.entity.Article;
 import com.monday.app.intelligence.repository.ArticleRepository;
@@ -28,10 +30,12 @@ public class DailyBriefSnapshotService {
 
     private static final Logger log = LoggerFactory.getLogger(DailyBriefSnapshotService.class);
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
     private final HomeDashboardService dashboardService;
     private final ArticleRepository articleRepository;
     private final TaskRepository taskRepository;
+    private AdministrationImportantDateService importantDateService;
 
     @Autowired
     public DailyBriefSnapshotService(
@@ -43,23 +47,26 @@ public class DailyBriefSnapshotService {
         this.taskRepository = taskRepository;
     }
 
+    @Autowired(required = false)
+    public void setImportantDateService(AdministrationImportantDateService importantDateService) {
+        this.importantDateService = importantDateService;
+    }
+
     public DailyBriefSnapshotDto buildSnapshot(LocalDate date, ZoneId zoneId) {
+        ZoneId istZone = IST_ZONE;
         if (date == null) {
-            date = LocalDate.now(zoneId != null ? zoneId : ZoneId.systemDefault());
-        }
-        if (zoneId == null) {
-            zoneId = ZoneId.of("UTC");
+            date = LocalDate.now(istZone);
         }
 
-        HomeDashboardResponse dashboard = dashboardService.getDashboard(date, zoneId);
+        HomeDashboardResponse dashboard = dashboardService.getDashboard(date, istZone);
 
-        DailyBriefSnapshotDto.CalendarModule calendar = buildCalendarModule(dashboard, zoneId);
-        DailyBriefSnapshotDto.ProjectsModule projects = buildProjectsModule(dashboard, zoneId);
-        DailyBriefSnapshotDto.TasksModule tasks = buildTasksModule(dashboard, date, zoneId);
+        DailyBriefSnapshotDto.CalendarModule calendar = buildCalendarModule(dashboard, istZone);
+        DailyBriefSnapshotDto.ProjectsModule projects = buildProjectsModule(dashboard, istZone);
+        DailyBriefSnapshotDto.TasksModule tasks = buildTasksModule(dashboard, date, istZone);
         DailyBriefSnapshotDto.FinancesModule finances = buildFinancesModule(dashboard);
         DailyBriefSnapshotDto.VehiclesModule vehicles = buildVehiclesModule(dashboard);
         DailyBriefSnapshotDto.IntelligenceModule intelligence = buildIntelligenceModule(dashboard);
-        DailyBriefSnapshotDto.AdministrationModule administration = buildAdministrationModule(dashboard);
+        DailyBriefSnapshotDto.AdministrationModule administration = buildAdministrationModule(dashboard, date);
 
         DailyBriefSnapshotDto.ModulesSnapshot modules = new DailyBriefSnapshotDto.ModulesSnapshot(
                 calendar,
@@ -74,7 +81,7 @@ public class DailyBriefSnapshotService {
         return new DailyBriefSnapshotDto(
                 date,
                 Instant.now(),
-                zoneId.getId(),
+                istZone.getId(),
                 modules
         );
     }
@@ -451,17 +458,20 @@ public class DailyBriefSnapshotService {
         }
     }
 
-    private DailyBriefSnapshotDto.AdministrationModule buildAdministrationModule(HomeDashboardResponse dashboard) {
+    private DailyBriefSnapshotDto.AdministrationModule buildAdministrationModule(HomeDashboardResponse dashboard, LocalDate briefDate) {
         try {
-            if (dashboard.administration() == null) {
+            if (dashboard.administration() == null && importantDateService == null) {
                 return new DailyBriefSnapshotDto.AdministrationModule(
                         "UNAVAILABLE", Collections.emptyList(), Collections.emptyList(), Collections.emptyList()
                 );
             }
 
             List<DailyBriefSnapshotDto.OccasionBriefItem> occasionsToday = new ArrayList<>();
-            if (dashboard.administration().occasionsToday() != null) {
-                for (var occ : dashboard.administration().occasionsToday()) {
+            List<DailyBriefSnapshotDto.OccasionBriefItem> upcomingOccasions = new ArrayList<>();
+
+            if (importantDateService != null) {
+                // Compute occasions strictly against the IST briefDate so UTC server time never shifts occasions by a day
+                for (ImportantDateDto occ : importantDateService.getOccasionsForDate(briefDate)) {
                     occasionsToday.add(new DailyBriefSnapshotDto.OccasionBriefItem(
                             occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
                             truncateText(occ.title(), 120),
@@ -471,13 +481,21 @@ public class DailyBriefSnapshotService {
                             occ.daysRemaining()
                     ));
                 }
-            }
-
-            List<DailyBriefSnapshotDto.OccasionBriefItem> upcomingOccasions = new ArrayList<>();
-            if (dashboard.administration().upcomingDates() != null) {
-                for (var occ : dashboard.administration().upcomingDates()) {
-                    if (occ.daysRemaining() <= 30) {
-                        upcomingOccasions.add(new DailyBriefSnapshotDto.OccasionBriefItem(
+                for (ImportantDateDto occ : importantDateService.getUpcomingOccasionsForDate(briefDate, 30)) {
+                    upcomingOccasions.add(new DailyBriefSnapshotDto.OccasionBriefItem(
+                            occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
+                            truncateText(occ.title(), 120),
+                            occ.dateType(),
+                            truncateText(occ.personName(), 80),
+                            occ.date(),
+                            occ.daysRemaining()
+                    ));
+                    if (upcomingOccasions.size() >= 15) break;
+                }
+            } else if (dashboard.administration() != null) {
+                if (dashboard.administration().occasionsToday() != null) {
+                    for (var occ : dashboard.administration().occasionsToday()) {
+                        occasionsToday.add(new DailyBriefSnapshotDto.OccasionBriefItem(
                                 occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
                                 truncateText(occ.title(), 120),
                                 occ.dateType(),
@@ -486,12 +504,26 @@ public class DailyBriefSnapshotService {
                                 occ.daysRemaining()
                         ));
                     }
-                    if (upcomingOccasions.size() >= 15) break;
+                }
+                if (dashboard.administration().upcomingDates() != null) {
+                    for (var occ : dashboard.administration().upcomingDates()) {
+                        if (occ.daysRemaining() <= 30) {
+                            upcomingOccasions.add(new DailyBriefSnapshotDto.OccasionBriefItem(
+                                    occ.id() != null ? occ.id().toString() : UUID.randomUUID().toString(),
+                                    truncateText(occ.title(), 120),
+                                    occ.dateType(),
+                                    truncateText(occ.personName(), 80),
+                                    occ.date(),
+                                    occ.daysRemaining()
+                            ));
+                        }
+                        if (upcomingOccasions.size() >= 15) break;
+                    }
                 }
             }
 
             List<DailyBriefSnapshotDto.AdminObligationBriefItem> upcomingObligations = new ArrayList<>();
-            if (dashboard.administration().upcomingObligations() != null) {
+            if (dashboard.administration() != null && dashboard.administration().upcomingObligations() != null) {
                 for (var ob : dashboard.administration().upcomingObligations()) {
                     upcomingObligations.add(new DailyBriefSnapshotDto.AdminObligationBriefItem(
                             ob.id() != null ? ob.id().toString() : UUID.randomUUID().toString(),

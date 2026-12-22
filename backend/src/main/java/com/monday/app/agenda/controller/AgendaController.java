@@ -44,7 +44,7 @@ public class AgendaController {
             return ResponseEntity.notFound().build();
         }
 
-        ZoneId zoneId = parseZoneId(timezone);
+        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
         if (date == null) {
             date = LocalDate.now(zoneId);
         }
@@ -62,8 +62,8 @@ public class AgendaController {
             return ResponseEntity.notFound().build();
         }
 
-        LocalDate date = request != null && request.date() != null ? request.date() : LocalDate.now();
-        ZoneId zoneId = request != null && request.timezone() != null ? parseZoneId(request.timezone()) : ZoneId.of("UTC");
+        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+        LocalDate date = request != null && request.date() != null ? request.date() : LocalDate.now(zoneId);
         boolean force = request != null && Boolean.TRUE.equals(request.force());
 
         BetaDailyBriefResponse response = betaBriefGenerationService.generateBrief(date, zoneId, force);
@@ -82,7 +82,7 @@ public class AgendaController {
             return ResponseEntity.notFound().build();
         }
 
-        ZoneId zoneId = parseZoneId(timezone);
+        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
         if (date == null) {
             date = LocalDate.now(zoneId);
         }
