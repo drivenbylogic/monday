@@ -6,19 +6,23 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
- * Structured AI Daily Briefing DTO representing the 7 briefing sections:
+ * Structured AI Daily Briefing DTO representing the 8 briefing sections:
  * 1. TODAY AT A GLANCE
- * 2. PRIORITIES
- * 3. SCHEDULE
- * 4. PROJECTS AND TASKS
- * 5. FINANCES AND VEHICLES
- * 6. INTELLIGENCE
- * 7. NEXT ACTIONS
+ * 2. DAY PLAN (Time-Blocked Execution)
+ * 3. PRIORITIES
+ * 4. SCHEDULE
+ * 5. PROJECTS AND TASKS
+ * 6. FINANCES AND VEHICLES
+ * 7. INTELLIGENCE
+ * 8. NEXT ACTIONS
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record BetaDailyBriefDto(
         @JsonProperty("todayAtAGlance")
         TodayAtAGlanceSection todayAtAGlance,
+
+        @JsonProperty("dayPlan")
+        List<DayPlanBlock> dayPlan,
 
         @JsonProperty("priorities")
         List<PriorityItem> priorities,
@@ -38,6 +42,18 @@ public record BetaDailyBriefDto(
         @JsonProperty("nextActions")
         List<NextActionItem> nextActions
 ) {
+    /** Backward-compatible 7-arg constructor for existing tests/cached payloads. */
+    public BetaDailyBriefDto(
+            TodayAtAGlanceSection todayAtAGlance,
+            List<PriorityItem> priorities,
+            List<ScheduleItem> schedule,
+            List<ProjectTaskItem> projectsAndTasks,
+            List<FinanceVehicleItem> financesAndVehicles,
+            List<IntelligenceItem> intelligence,
+            List<NextActionItem> nextActions
+    ) {
+        this(todayAtAGlance, null, priorities, schedule, projectsAndTasks, financesAndVehicles, intelligence, nextActions);
+    }
 
     public record TodayAtAGlanceSection(
             String headline,
@@ -46,15 +62,39 @@ public record BetaDailyBriefDto(
             String keyFocus
     ) {}
 
+    public record DayPlanBlock(
+            String timeRange, // e.g., "14:00 - 15:00"
+            String blockType, // EVENT, DEEP_WORK, TASK_EXECUTION, ADMIN_FINANCE, BREAK
+            String title,
+            String objective,
+            String relatedEntityId,
+            String priority // URGENT, HIGH, MEDIUM, NORMAL
+    ) {}
+
     public record PriorityItem(
             String id,
             String title,
             String whyItMatters,
             String urgency, // URGENT, HIGH, MEDIUM
-            String category, // TASK, PROJECT, FINANCE, VEHICLE, SCHEDULE, BLOCKER
+            String category, // TASK, PROJECT, FINANCE, VEHICLE, SCHEDULE, BLOCKER, CAREER, ADMIN
             String relatedEntityId,
-            String actionLabel
-    ) {}
+            String actionLabel,
+            Integer estimatedMinutes,
+            String suggestedWindow,
+            String concreteStep
+    ) {
+        public PriorityItem(
+                String id,
+                String title,
+                String whyItMatters,
+                String urgency,
+                String category,
+                String relatedEntityId,
+                String actionLabel
+        ) {
+            this(id, title, whyItMatters, urgency, category, relatedEntityId, actionLabel, null, null, null);
+        }
+    }
 
     public record ScheduleItem(
             String id,
@@ -99,7 +139,12 @@ public record BetaDailyBriefDto(
             int order,
             String action,
             String context,
-            String category // EXECUTION, FINANCIAL, FLEET, SCHEDULING
-    ) {}
+            String category, // EXECUTION, FINANCIAL, FLEET, SCHEDULING, CAREER, ADMIN
+            Integer estimatedMinutes,
+            String when
+    ) {
+        public NextActionItem(int order, String action, String context, String category) {
+            this(order, action, context, category, null, null);
+        }
+    }
 }
-

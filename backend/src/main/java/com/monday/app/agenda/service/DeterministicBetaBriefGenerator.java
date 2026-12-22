@@ -29,23 +29,27 @@ public class DeterministicBetaBriefGenerator {
         // 2. PRIORITIES
         List<BetaDailyBriefDto.PriorityItem> priorities = buildPriorities(modules);
 
-        // 3. SCHEDULE
+        // 3. DAY PLAN (Time-blocked execution using remaining free slots)
+        List<BetaDailyBriefDto.DayPlanBlock> dayPlan = buildDayPlan(snapshot, priorities);
+
+        // 4. SCHEDULE
         List<BetaDailyBriefDto.ScheduleItem> schedule = buildSchedule(modules.calendar());
 
-        // 4. PROJECTS AND TASKS
+        // 5. PROJECTS AND TASKS
         List<BetaDailyBriefDto.ProjectTaskItem> projectsAndTasks = buildProjectsAndTasks(modules.projects(), modules.tasks());
 
-        // 5. FINANCES AND VEHICLES
+        // 6. FINANCES AND VEHICLES
         List<BetaDailyBriefDto.FinanceVehicleItem> financesAndVehicles = buildFinancesAndVehicles(modules.finances(), modules.vehicles());
 
-        // 6. INTELLIGENCE
+        // 7. INTELLIGENCE
         List<BetaDailyBriefDto.IntelligenceItem> intelligence = buildIntelligence(modules.intelligence());
 
-        // 7. NEXT ACTIONS
+        // 8. NEXT ACTIONS
         List<BetaDailyBriefDto.NextActionItem> nextActions = buildNextActions(priorities, schedule, projectsAndTasks);
 
         return new BetaDailyBriefDto(
                 todayAtAGlance,
+                dayPlan,
                 priorities,
                 schedule,
                 projectsAndTasks,
@@ -446,6 +450,46 @@ public class DeterministicBetaBriefGenerator {
         }
 
         return actions.stream().limit(3).toList();
+    }
+
+    private List<BetaDailyBriefDto.DayPlanBlock> buildDayPlan(
+            DailyBriefSnapshotDto snapshot,
+            List<BetaDailyBriefDto.PriorityItem> priorities) {
+        List<BetaDailyBriefDto.DayPlanBlock> blocks = new ArrayList<>();
+        if (snapshot.modules() != null && snapshot.modules().calendar() != null
+                && snapshot.modules().calendar().eventsToday() != null) {
+            for (var e : snapshot.modules().calendar().eventsToday()) {
+                if (Boolean.TRUE.equals(e.isPast()) || e.isAllDay()) continue;
+                String range = (e.startTime() != null ? e.startTime() : "") + " - " + (e.endTime() != null ? e.endTime() : "");
+                blocks.add(new BetaDailyBriefDto.DayPlanBlock(
+                        range,
+                        "EVENT",
+                        e.title(),
+                        e.prepNotes() != null ? e.prepNotes() : "Scheduled calendar commitment",
+                        e.id(),
+                        "NORMAL"
+                ));
+            }
+        }
+        if (snapshot.capacity() != null && snapshot.capacity().freeTimeSlots() != null && priorities != null) {
+            int pIdx = 0;
+            for (var slot : snapshot.capacity().freeTimeSlots()) {
+                if (pIdx >= priorities.size()) break;
+                var p = priorities.get(pIdx++);
+                String blockType = "FINANCE".equalsIgnoreCase(p.category()) || "ADMIN".equalsIgnoreCase(p.category())
+                        ? "ADMIN_FINANCE"
+                        : "TASK_EXECUTION";
+                blocks.add(new BetaDailyBriefDto.DayPlanBlock(
+                        slot.start() + " - " + slot.end(),
+                        blockType,
+                        p.title(),
+                        p.whyItMatters(),
+                        p.relatedEntityId(),
+                        p.urgency()
+                ));
+            }
+        }
+        return blocks;
     }
 
     private BetaDailyBriefDto emptyBriefing() {

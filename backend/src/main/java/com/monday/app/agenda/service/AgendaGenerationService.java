@@ -41,7 +41,7 @@ public class AgendaGenerationService {
     private final ObjectMapper objectMapper;
     private final CacheInvalidationService cacheInvalidationService;
 
-    @Value("${ai.default-model:gpt-4o-mini}")
+    @Value("${ai.default-model:gpt-6-luna}")
     private String defaultModel;
 
     @Value("${agenda.cache.min-refresh-interval-hours:6}")
