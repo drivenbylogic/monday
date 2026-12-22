@@ -23,8 +23,8 @@ public class DeterministicArticleSelector {
     @Value("${intelligence.cost.max-articles-per-node:5}")
     private int maxArticlesPerNode = 5;
 
-    @Value("${intelligence.retention.days:7}")
-    private int lookbackDays = 7;
+    @Value("${intelligence.feed.max-article-age-hours:48}")
+    private int maxArticleAgeHours = 48;
 
     public DeterministicArticleSelector(ArticleSummaryRepository summaryRepository) {
         this.summaryRepository = summaryRepository;
@@ -44,7 +44,7 @@ public class DeterministicArticleSelector {
                 : maxArticlesPerNode;
 
         OffsetDateTime now = OffsetDateTime.now();
-        OffsetDateTime lookbackCutoff = now.minusDays(lookbackDays);
+        OffsetDateTime lookbackCutoff = now.minusHours(maxArticleAgeHours);
 
         List<Article> eligible = candidateArticles.stream()
                 // Rule 0: Exclude deleted articles

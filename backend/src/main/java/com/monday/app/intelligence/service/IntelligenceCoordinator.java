@@ -43,6 +43,12 @@ public class IntelligenceCoordinator {
     @Value("${intelligence.retention.days:7}")
     private int retentionDays = 7;
 
+    @Value("${intelligence.feed.max-article-age-hours:48}")
+    private int maxArticleAgeHours = 48;
+
+    @Value("${intelligence.cost.max-articles-per-node:5}")
+    private int maxArticlesPerNode = 5;
+
     // Atomic in-memory concurrency guard across threads/requests
     private final AtomicBoolean isExecutionActive = new AtomicBoolean(false);
 
@@ -256,14 +262,40 @@ public class IntelligenceCoordinator {
                     List<Article> nodeCandidates = new ArrayList<>();
 
                     if (rawFeed.items() != null) {
+                        OffsetDateTime ingestCutoff = startedAt.minusHours(maxArticleAgeHours);
+                        int nodeLimit = feed.getArticleLimit() != null && feed.getArticleLimit() > 0
+                                ? Math.min(feed.getArticleLimit(), maxArticlesPerNode)
+                                : maxArticlesPerNode;
+
+                        record NormalizedEntry(Article article, String guid) {}
+                        List<NormalizedEntry> freshEntries = new ArrayList<>();
+
                         for (RawRssItem rawItem : rawFeed.items()) {
                             run.setArticlesSeen(run.getArticlesSeen() + 1);
 
                             Article normalized = articleNormalizer.normalize(rawItem, feed.getAreaOfInterest());
                             if (normalized == null) continue;
 
+                            // Skip old articles at fetch/ingestion time before persisting
+                            if (normalized.getPublishedAt() != null && normalized.getPublishedAt().isBefore(ingestCutoff)) {
+                                continue;
+                            }
+
+                            freshEntries.add(new NormalizedEntry(normalized, rawItem.guid()));
+                        }
+
+                        // Sort newest-first and enforce per-node articleLimit during fetch
+                        freshEntries.sort((e1, e2) -> {
+                            OffsetDateTime t1 = e1.article().getPublishedAt() != null ? e1.article().getPublishedAt() : e1.article().getFirstSeenAt();
+                            OffsetDateTime t2 = e2.article().getPublishedAt() != null ? e2.article().getPublishedAt() : e2.article().getFirstSeenAt();
+                            return t2.compareTo(t1);
+                        });
+
+                        int cappedCount = Math.min(freshEntries.size(), nodeLimit);
+                        for (int i = 0; i < cappedCount; i++) {
+                            NormalizedEntry entry = freshEntries.get(i);
                             ArticleDeduplicationService.DeduplicationResult dedupResult =
-                                    deduplicationService.deduplicateAndPersist(normalized, feed, rawItem.guid(), recentPool);
+                                    deduplicationService.deduplicateAndPersist(entry.article(), feed, entry.guid(), recentPool);
 
                             if (dedupResult != null) {
                                 if (dedupResult.isNew()) {
