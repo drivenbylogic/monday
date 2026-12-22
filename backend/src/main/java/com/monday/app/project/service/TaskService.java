@@ -249,6 +249,19 @@ public class TaskService {
     }
 
     private void validateReferences(Task task) {
+        if (task.getParentTaskId() != null) {
+            Task parent = taskRepository.findById(task.getParentTaskId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Task", task.getParentTaskId()));
+            if (task.getProjectId() == null) {
+                task.setProjectId(parent.getProjectId());
+            }
+            if (task.getMilestoneId() == null) {
+                task.setMilestoneId(parent.getMilestoneId());
+            }
+            if (task.getEventId() == null) {
+                task.setEventId(parent.getEventId());
+            }
+        }
         if (task.getMilestoneId() != null) {
             var milestone = milestoneRepository.findById(task.getMilestoneId())
                     .orElseThrow(() -> new ResourceNotFoundException("Milestone", task.getMilestoneId()));

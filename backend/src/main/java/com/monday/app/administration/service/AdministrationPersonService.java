@@ -69,6 +69,43 @@ public class AdministrationPersonService {
         return toDto(saved);
     }
 
+    public record ImportPeopleResult(int importedCount, int skippedCount, List<String> errors, List<PersonDto> people) {}
+
+    @Transactional
+    public ImportPeopleResult importPeople(List<CreatePersonRequest> requests) {
+        List<PersonDto> imported = new java.util.ArrayList<>();
+        List<String> errors = new java.util.ArrayList<>();
+        int skipped = 0;
+
+        if (requests != null) {
+            for (int i = 0; i < requests.size(); i++) {
+                CreatePersonRequest req = requests.get(i);
+                if (req == null || req.displayName() == null || req.displayName().isBlank()) {
+                    skipped++;
+                    errors.add("Row " + (i + 1) + ": Display name is required");
+                    continue;
+                }
+                AdministrationPerson p = new AdministrationPerson();
+                p.setDisplayName(req.displayName().trim());
+                p.setRelationshipLabel(req.relationshipLabel() != null && !req.relationshipLabel().isBlank() ? req.relationshipLabel().trim() : null);
+                p.setBirthday(req.birthday());
+                p.setContactInformation(req.contactInformation() != null && !req.contactInformation().isBlank() ? req.contactInformation().trim() : null);
+                p.setNotes(req.notes() != null && !req.notes().isBlank() ? req.notes().trim() : null);
+
+                AdministrationPerson saved = personRepository.save(p);
+                if (req.birthday() != null) {
+                    createBirthdayOccasion(saved);
+                }
+                imported.add(toDto(saved));
+            }
+        }
+
+        if (!imported.isEmpty()) {
+            evictAdminCaches();
+        }
+        return new ImportPeopleResult(imported.size(), skipped, errors, imported);
+    }
+
     @Transactional
     public PersonDto update(UUID id, UpdatePersonRequest req) {
         AdministrationPerson p = personRepository.findById(id)

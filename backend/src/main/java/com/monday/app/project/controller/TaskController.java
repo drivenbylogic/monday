@@ -1,6 +1,8 @@
 package com.monday.app.project.controller;
 
 import com.monday.app.project.entity.Task;
+import com.monday.app.project.entity.TaskComment;
+import com.monday.app.project.service.TaskCommentService;
 import com.monday.app.project.service.TaskService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,9 +18,11 @@ import java.util.UUID;
 public class TaskController {
 
     private final TaskService taskService;
+    private final TaskCommentService taskCommentService;
 
-    public TaskController(TaskService taskService) {
+    public TaskController(TaskService taskService, TaskCommentService taskCommentService) {
         this.taskService = taskService;
+        this.taskCommentService = taskCommentService;
     }
 
     @PostMapping
@@ -88,5 +92,41 @@ public class TaskController {
     @GetMapping("/{id}/occurrences")
     public ResponseEntity<List<Task>> getOccurrences(@PathVariable UUID id) {
         return ResponseEntity.ok(taskService.getOccurrences(id));
+    }
+
+    @GetMapping("/{id}/subtasks")
+    public ResponseEntity<List<Task>> getSubtasks(@PathVariable UUID id) {
+        return ResponseEntity.ok(taskService.getOccurrences(id));
+    }
+
+    public record TaskCommentRequest(String content) {}
+
+    @GetMapping("/{id}/comments")
+    public ResponseEntity<List<TaskComment>> getComments(@PathVariable UUID id) {
+        return ResponseEntity.ok(taskCommentService.getComments(id));
+    }
+
+    @PostMapping("/{id}/comments")
+    public ResponseEntity<TaskComment> createComment(
+            @PathVariable UUID id,
+            @RequestBody TaskCommentRequest req) {
+        TaskComment created = taskCommentService.createComment(id, req != null ? req.content() : null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @PutMapping("/{id}/comments/{commentId}")
+    public ResponseEntity<TaskComment> updateComment(
+            @PathVariable UUID id,
+            @PathVariable UUID commentId,
+            @RequestBody TaskCommentRequest req) {
+        return ResponseEntity.ok(taskCommentService.updateComment(id, commentId, req != null ? req.content() : null));
+    }
+
+    @DeleteMapping("/{id}/comments/{commentId}")
+    public ResponseEntity<Void> deleteComment(
+            @PathVariable UUID id,
+            @PathVariable UUID commentId) {
+        taskCommentService.deleteComment(id, commentId);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -64,6 +64,20 @@ public class AdministrationPersonController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    @PostMapping("/import")
+    public ResponseEntity<AdministrationPersonService.ImportPeopleResult> importPeople(
+            @RequestBody List<CreatePersonRequest> requests) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(personService.importPeople(requests));
+    }
+
+    @GetMapping(value = "/import-template", produces = "text/csv")
+    public ResponseEntity<String> downloadImportTemplate() {
+        String csv = "displayName,relationshipLabel,birthday,contactInformation,notes\n";
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"people_import_template.csv\"")
+                .body(csv);
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<PersonDto> update(
             @PathVariable UUID id,
