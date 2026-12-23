@@ -175,4 +175,32 @@ class TaskServiceTest {
         assertTrue(ex.getMessage().toLowerCase().contains("archived"));
         verify(taskRepository, never()).save(any());
     }
+
+    @Test
+    void freezeAndUnfreeze_setsAndClearsFrozenUntil() {
+        UUID taskId = UUID.randomUUID();
+        Task existing = new Task();
+        existing.setId(taskId);
+        existing.setTitle("Dependency Blocked Task");
+        existing.setStatus("PENDING");
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(existing));
+        when(taskRepository.update(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Task frozen = taskService.freeze(taskId, 5);
+        assertNotNull(frozen.getFrozenUntil());
+        assertTrue(frozen.isFrozen());
+
+        Task unfrozen = taskService.unfreeze(taskId);
+        assertNull(unfrozen.getFrozenUntil());
+        assertFalse(unfrozen.isFrozen());
+    }
+
+    @Test
+    void freeze_invalidDays_throwsBusinessRuleException() {
+        UUID taskId = UUID.randomUUID();
+        assertThrows(BusinessRuleException.class, () -> taskService.freeze(taskId, 0));
+        assertThrows(BusinessRuleException.class, () -> taskService.freeze(taskId, 400));
+        verify(taskRepository, never()).update(any());
+    }
 }

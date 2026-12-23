@@ -77,6 +77,21 @@ public class TaskController {
         return ResponseEntity.ok(taskService.update(id, task));
     }
 
+    public record TaskFreezeRequest(Integer days) {}
+
+    @PostMapping("/{id}/freeze")
+    public ResponseEntity<Task> freezeTask(
+            @PathVariable UUID id,
+            @RequestBody(required = false) TaskFreezeRequest req) {
+        int days = (req != null && req.days() != null) ? req.days() : 1;
+        return ResponseEntity.ok(taskService.freeze(id, days));
+    }
+
+    @PostMapping("/{id}/unfreeze")
+    public ResponseEntity<Task> unfreezeTask(@PathVariable UUID id) {
+        return ResponseEntity.ok(taskService.unfreeze(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTask(@PathVariable UUID id) {
         taskService.delete(id);

@@ -21,6 +21,7 @@ public final class Task {
     private String status;
     private String priority;
     private Instant dueAt;
+    private Instant frozenUntil;
     private Instant startedAt;
     private Instant completedAt;
     private Integer estimatedMinutes;
@@ -34,7 +35,7 @@ public final class Task {
     public Task(UUID id, String title, String description,
                 UUID projectId, UUID milestoneId, UUID eventId, UUID parentTaskId,
                 String status, String priority,
-                Instant dueAt, Instant startedAt, Instant completedAt,
+                Instant dueAt, Instant frozenUntil, Instant startedAt, Instant completedAt,
                 Integer estimatedMinutes, Boolean recurring, String recurrencePattern,
                 Instant createdAt, Instant updatedAt) {
         this.id = id;
@@ -47,6 +48,7 @@ public final class Task {
         this.status = status;
         this.priority = priority;
         this.dueAt = dueAt;
+        this.frozenUntil = frozenUntil;
         this.startedAt = startedAt;
         this.completedAt = completedAt;
         this.estimatedMinutes = estimatedMinutes;
@@ -54,6 +56,17 @@ public final class Task {
         this.recurrencePattern = recurrencePattern;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+    }
+
+    public Task(UUID id, String title, String description,
+                UUID projectId, UUID milestoneId, UUID eventId, UUID parentTaskId,
+                String status, String priority,
+                Instant dueAt, Instant startedAt, Instant completedAt,
+                Integer estimatedMinutes, Boolean recurring, String recurrencePattern,
+                Instant createdAt, Instant updatedAt) {
+        this(id, title, description, projectId, milestoneId, eventId, parentTaskId,
+                status, priority, dueAt, null, startedAt, completedAt,
+                estimatedMinutes, recurring, recurrencePattern, createdAt, updatedAt);
     }
 
     public UUID getId() { return id; }
@@ -85,6 +98,13 @@ public final class Task {
 
     public Instant getDueAt() { return dueAt; }
     public void setDueAt(Instant dueAt) { this.dueAt = dueAt; }
+
+    public Instant getFrozenUntil() { return frozenUntil; }
+    public void setFrozenUntil(Instant frozenUntil) { this.frozenUntil = frozenUntil; }
+
+    public boolean isFrozen() {
+        return frozenUntil != null && frozenUntil.isAfter(Instant.now());
+    }
 
     public Instant getStartedAt() { return startedAt; }
     public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }

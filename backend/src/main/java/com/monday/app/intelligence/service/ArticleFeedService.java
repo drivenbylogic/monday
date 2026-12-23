@@ -109,7 +109,7 @@ public class ArticleFeedService {
                             article.getPublishedAt(),
                             article.getFirstSeenAt(),
                             summary != null ? summary.getGeneratedAt() : null,
-                            summary != null ? summary.getModel() : "gpt-4o-mini",
+                            summary != null ? summary.getModel() : "gpt-6-sol",
                             summary != null ? summary.getWordCount() : null,
                             summary != null ? summary.getTokensUsed() : null,
                             summary != null ? summary.getEstimatedCost() : null,

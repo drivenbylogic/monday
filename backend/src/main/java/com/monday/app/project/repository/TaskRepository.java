@@ -27,10 +27,10 @@ public class TaskRepository {
         UUID id = task.getId() != null ? task.getId() : UUID.randomUUID();
         String sql = """
                 INSERT INTO tasks (id, title, description, project_id, milestone_id, event_id, parent_task_id,
-                    status, priority, due_at, started_at, completed_at, estimated_minutes,
+                    status, priority, due_at, frozen_until, started_at, completed_at, estimated_minutes,
                     is_recurring, recurrence_pattern)
                 VALUES (:id, :title, :description, :projectId, :milestoneId, :eventId, :parentTaskId,
-                    :status, :priority, :dueAt, :startedAt, :completedAt, :estimatedMinutes,
+                    :status, :priority, :dueAt, :frozenUntil, :startedAt, :completedAt, :estimatedMinutes,
                     :isRecurring, :recurrencePattern)
                 RETURNING *
                 """;
@@ -49,6 +49,7 @@ public class TaskRepository {
                     status = :status,
                     priority = :priority,
                     due_at = :dueAt,
+                    frozen_until = :frozenUntil,
                     started_at = :startedAt,
                     completed_at = :completedAt,
                     estimated_minutes = :estimatedMinutes,
@@ -114,19 +115,21 @@ public class TaskRepository {
                 SELECT * FROM tasks
                 WHERE due_at <= :dueBy
                   AND status NOT IN ('COMPLETED', 'CANCELLED')
+                  AND (frozen_until IS NULL OR frozen_until <= CURRENT_TIMESTAMP)
                 ORDER BY due_at, priority
                 """;
         return jdbc.query(sql, new MapSqlParameterSource("dueBy", Timestamp.from(dueBy)), TaskRowMapper.INSTANCE);
     }
 
     /**
-     * Overdue tasks: due before now and not completed.
+     * Overdue tasks: due before now, not completed, and not frozen.
      */
     public List<Task> findOverdue() {
         String sql = """
                 SELECT * FROM tasks
                 WHERE due_at < CURRENT_TIMESTAMP
                   AND status NOT IN ('COMPLETED', 'CANCELLED')
+                  AND (frozen_until IS NULL OR frozen_until <= CURRENT_TIMESTAMP)
                 ORDER BY due_at, priority
                 """;
         return jdbc.query(sql, new MapSqlParameterSource(), TaskRowMapper.INSTANCE);
@@ -268,6 +271,7 @@ public class TaskRepository {
                 .addValue("status", t.getStatus())
                 .addValue("priority", t.getPriority())
                 .addValue("dueAt", t.getDueAt() != null ? Timestamp.from(t.getDueAt()) : null)
+                .addValue("frozenUntil", t.getFrozenUntil() != null ? Timestamp.from(t.getFrozenUntil()) : null)
                 .addValue("startedAt", t.getStartedAt() != null ? Timestamp.from(t.getStartedAt()) : null)
                 .addValue("completedAt", t.getCompletedAt() != null ? Timestamp.from(t.getCompletedAt()) : null)
                 .addValue("estimatedMinutes", t.getEstimatedMinutes())
@@ -291,6 +295,7 @@ public class TaskRepository {
                     rs.getString("status"),
                     rs.getString("priority"),
                     rs.getTimestamp("due_at") != null ? rs.getTimestamp("due_at").toInstant() : null,
+                    hasColumn(rs, "frozen_until") && rs.getTimestamp("frozen_until") != null ? rs.getTimestamp("frozen_until").toInstant() : null,
                     rs.getTimestamp("started_at") != null ? rs.getTimestamp("started_at").toInstant() : null,
                     rs.getTimestamp("completed_at") != null ? rs.getTimestamp("completed_at").toInstant() : null,
                     rs.getObject("estimated_minutes") != null ? rs.getInt("estimated_minutes") : null,
@@ -299,6 +304,15 @@ public class TaskRepository {
                     rs.getTimestamp("created_at").toInstant(),
                     rs.getTimestamp("updated_at").toInstant()
             );
+        }
+
+        private boolean hasColumn(ResultSet rs, String columnName) {
+            try {
+                rs.findColumn(columnName);
+                return true;
+            } catch (SQLException e) {
+                return false;
+            }
         }
     }
 }

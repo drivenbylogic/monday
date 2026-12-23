@@ -289,6 +289,8 @@ public class ProjectService {
                     if (isCompleted) mCompletedCount++;
 
                     tDto.setDueAt(t.getDueAt());
+                    tDto.setFrozenUntil(t.getFrozenUntil());
+                    tDto.setFrozen(t.isFrozen());
                     if (t.getDueAt() != null) {
                         tDto.setDueDate(shortDateFmt.format(t.getDueAt()));
                         tDto.setDueTime(timeFmt.format(t.getDueAt()));

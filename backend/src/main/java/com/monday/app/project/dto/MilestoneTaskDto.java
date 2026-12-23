@@ -10,6 +10,8 @@ public class MilestoneTaskDto {
     private String dueDate;
     private String dueTime;
     private Instant dueAt;
+    private Instant frozenUntil;
+    private boolean frozen;
     private boolean completed;
     private String status;
     private String priority;
@@ -55,6 +57,12 @@ public class MilestoneTaskDto {
 
     public Instant getDueAt() { return dueAt; }
     public void setDueAt(Instant dueAt) { this.dueAt = dueAt; }
+
+    public Instant getFrozenUntil() { return frozenUntil; }
+    public void setFrozenUntil(Instant frozenUntil) { this.frozenUntil = frozenUntil; }
+
+    public boolean isFrozen() { return frozen; }
+    public void setFrozen(boolean frozen) { this.frozen = frozen; }
 
     public boolean isCompleted() { return completed; }
     public void setCompleted(boolean completed) { this.completed = completed; }

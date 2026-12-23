@@ -39,8 +39,8 @@ public class IntelligenceSummaryService {
     private final ArticleRepository articleRepository;
     private final CacheManager cacheManager;
 
-    @Value("${ai.default-model:gpt-4o-mini}")
-    private String defaultModel = "gpt-4o-mini";
+    @Value("${intelligence.summary.model:gpt-6-sol}")
+    private String defaultModel = "gpt-6-sol";
 
     @Value("${intelligence.cost.max-input-chars:8000}")
     private int maxInputChars = 8000;

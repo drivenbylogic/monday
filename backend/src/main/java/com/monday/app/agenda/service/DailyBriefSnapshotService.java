@@ -332,7 +332,9 @@ public class DailyBriefSnapshotService {
             int totalBlocked = 0;
             if (taskRepository != null) {
                 try {
-                    List<Task> blockedTasks = taskRepository.findByStatus("BLOCKED");
+                    List<Task> blockedTasks = taskRepository.findByStatus("BLOCKED").stream()
+                            .filter(t -> !t.isFrozen())
+                            .toList();
                     totalBlocked = blockedTasks.size();
                     for (Task t : blockedTasks) {
                         blockedItems.add(new DailyBriefSnapshotDto.BlockedBriefItem(
@@ -388,7 +390,8 @@ public class DailyBriefSnapshotService {
             if (dashboard.tasks().overdueTasks() != null) {
                 for (TaskSummaryDto t : dashboard.tasks().overdueTasks()) {
                     String dedupKey = taskDedupKey(t);
-                    if (!seenTitleProjectKeys.add(dedupKey)) continue;
+                    if (!seenTitleProjectKeys.add(dedupKey))
+                        continue;
                     LocalDate dueDate = t.dueAt() != null ? t.dueAt().atZone(zoneId).toLocalDate() : null;
                     long daysOverdue = dueDate != null ? Math.max(1, ChronoUnit.DAYS.between(dueDate, today)) : 1;
                     String id = t.id() != null ? t.id().toString() : UUID.randomUUID().toString();
@@ -403,7 +406,8 @@ public class DailyBriefSnapshotService {
             if (dashboard.tasks().dueTodayTasks() != null) {
                 for (TaskSummaryDto t : dashboard.tasks().dueTodayTasks()) {
                     String dedupKey = taskDedupKey(t);
-                    if (!seenTitleProjectKeys.add(dedupKey)) continue;
+                    if (!seenTitleProjectKeys.add(dedupKey))
+                        continue;
                     LocalDate dueDate = t.dueAt() != null ? t.dueAt().atZone(zoneId).toLocalDate() : today;
                     String id = t.id() != null ? t.id().toString() : UUID.randomUUID().toString();
                     includedIds.add(id);
@@ -582,7 +586,8 @@ public class DailyBriefSnapshotService {
                 }
             }
 
-            // Pruned credit card alerts: only cards with balance > 0 and (high util >= 50%, due within [-7, +10] days, or manual pay with minDue > 0)
+            // Pruned credit card alerts: only cards with balance > 0 and (high util >= 50%,
+            // due within [-7, +10] days, or manual pay with minDue > 0)
             List<DailyBriefSnapshotDto.CreditCardAlertBriefItem> creditCardAlerts = new ArrayList<>();
             if (dashboard.finances() != null && dashboard.finances().creditCards() != null) {
                 for (CreditCardSummaryDto card : dashboard.finances().creditCards()) {
@@ -591,7 +596,9 @@ public class DailyBriefSnapshotService {
                         continue;
                     BigDecimal minDue = card.minAmountDue() != null ? card.minAmountDue() : BigDecimal.ZERO;
                     boolean highUtil = card.utilizationPercent() != null && card.utilizationPercent() >= 50.0;
-                    long daysToDue = card.paymentDueDate() != null ? ChronoUnit.DAYS.between(date, card.paymentDueDate()) : 999L;
+                    long daysToDue = card.paymentDueDate() != null
+                            ? ChronoUnit.DAYS.between(date, card.paymentDueDate())
+                            : 999L;
                     boolean dueSoon = daysToDue >= -7 && daysToDue <= 10;
                     boolean manualWithMinDue = !card.autoPayEnabled() && minDue.compareTo(BigDecimal.ZERO) > 0;
                     if (highUtil || dueSoon || manualWithMinDue) {

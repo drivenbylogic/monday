@@ -345,7 +345,7 @@ public class HomeDashboardService {
         int totalEstimatedMinutes = 0;
 
         for (Task t : allTasks) {
-            if ("COMPLETED".equalsIgnoreCase(t.getStatus()) || "CANCELLED".equalsIgnoreCase(t.getStatus())) {
+            if ("COMPLETED".equalsIgnoreCase(t.getStatus()) || "CANCELLED".equalsIgnoreCase(t.getStatus()) || t.isFrozen()) {
                 continue;
             }
 

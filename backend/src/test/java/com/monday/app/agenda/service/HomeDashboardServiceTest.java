@@ -107,7 +107,15 @@ class HomeDashboardServiceTest {
         completedTask.setDueAt(startOfDay.minusSeconds(7200));
         completedTask.setStatus("COMPLETED");
 
-        when(taskRepository.findAll()).thenReturn(List.of(overdueTask, dueTodayTask, completedTask));
+        Task frozenTask = new Task();
+        frozenTask.setId(UUID.randomUUID());
+        frozenTask.setTitle("Frozen Dependency Item");
+        frozenTask.setDueAt(startOfDay.plusSeconds(1800));
+        frozenTask.setStatus("PENDING");
+        frozenTask.setPriority("HIGH");
+        frozenTask.setFrozenUntil(Instant.now().plusSeconds(86400 * 3));
+
+        when(taskRepository.findAll()).thenReturn(List.of(overdueTask, dueTodayTask, completedTask, frozenTask));
         when(taskRepository.findByProjectId(pId)).thenReturn(List.of(dueTodayTask));
         when(eventRepository.findUpcoming(any(), any())).thenReturn(Collections.emptyList());
         when(reminderRepository.findPendingDueBefore(any())).thenReturn(Collections.emptyList());

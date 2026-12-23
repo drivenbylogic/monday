@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -127,6 +128,9 @@ public class TaskService {
         if (updated.getDueAt() != null) {
             existing.setDueAt(updated.getDueAt());
         }
+        if (updated.getFrozenUntil() != null) {
+            existing.setFrozenUntil(updated.getFrozenUntil());
+        }
         if (updated.getEstimatedMinutes() != null) {
             existing.setEstimatedMinutes(updated.getEstimatedMinutes());
         }
@@ -238,6 +242,29 @@ public class TaskService {
 
     public List<Task> getOccurrences(UUID templateTaskId) {
         return taskRepository.findByParentTaskId(templateTaskId);
+    }
+
+    @Transactional
+    public Task freeze(UUID id, int days) {
+        if (days < 1 || days > 365) {
+            throw new BusinessRuleException("INVALID_FREEZE_DAYS", "Freeze duration must be between 1 and 365 days");
+        }
+        Task existing = taskRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
+        existing.setFrozenUntil(Instant.now().plus(days, ChronoUnit.DAYS));
+        Task saved = taskRepository.update(existing);
+        evictMetrics();
+        return saved;
+    }
+
+    @Transactional
+    public Task unfreeze(UUID id) {
+        Task existing = taskRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Task", id));
+        existing.setFrozenUntil(null);
+        Task saved = taskRepository.update(existing);
+        evictMetrics();
+        return saved;
     }
 
     @Transactional
