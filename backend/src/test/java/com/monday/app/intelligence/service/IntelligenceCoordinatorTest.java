@@ -34,6 +34,7 @@ class IntelligenceCoordinatorTest {
     private ArticleDeduplicationService deduplicationService;
     private DeterministicArticleSelector articleSelector;
     private IntelligenceSummaryService summaryService;
+    private ArticleRankingService articleRankingService;
 
     private IntelligenceCoordinator coordinator;
 
@@ -51,6 +52,9 @@ class IntelligenceCoordinatorTest {
         deduplicationService = mock(ArticleDeduplicationService.class);
         articleSelector = mock(DeterministicArticleSelector.class);
         summaryService = mock(IntelligenceSummaryService.class);
+        articleRankingService = mock(ArticleRankingService.class);
+        when(articleRankingService.rankDailyArticles(any(LocalDate.class), anyInt()))
+                .thenReturn(new ArticleRankingService.RankingOutcome(0, "EMPTY", 0, java.math.BigDecimal.ZERO, List.of()));
 
         coordinator = new IntelligenceCoordinator(
                 runRepository,
@@ -64,7 +68,8 @@ class IntelligenceCoordinatorTest {
                 articleNormalizer,
                 deduplicationService,
                 articleSelector,
-                summaryService
+                summaryService,
+                articleRankingService
         );
     }
 
@@ -118,5 +123,6 @@ class IntelligenceCoordinatorTest {
         assertTrue(outcome.runExecuted());
         assertEquals("COMPLETED", outcome.status());
         verify(runRepository, atLeastOnce()).save(any(IntelligenceRun.class));
+        verify(articleRankingService, times(1)).rankDailyArticles(any(LocalDate.class), anyInt());
     }
 }

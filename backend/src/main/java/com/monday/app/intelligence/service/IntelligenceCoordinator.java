@@ -16,8 +16,10 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class IntelligenceCoordinator {
@@ -36,6 +38,7 @@ public class IntelligenceCoordinator {
     private final ArticleDeduplicationService deduplicationService;
     private final DeterministicArticleSelector articleSelector;
     private final IntelligenceSummaryService summaryService;
+    private final ArticleRankingService articleRankingService;
 
     @Value("${intelligence.cooldown-hours:6}")
     private long cooldownHours = 6;
@@ -48,6 +51,12 @@ public class IntelligenceCoordinator {
 
     @Value("${intelligence.cost.max-articles-per-node:5}")
     private int maxArticlesPerNode = 5;
+
+    @Value("${intelligence.cost.max-tokens-per-run:50000}")
+    private int maxTokensPerRun = 50000;
+
+    @Value("${intelligence.scheduler.zone:Asia/Kolkata}")
+    private String schedulerZone = "Asia/Kolkata";
 
     // Atomic in-memory concurrency guard across threads/requests
     private final AtomicBoolean isExecutionActive = new AtomicBoolean(false);
@@ -64,6 +73,25 @@ public class IntelligenceCoordinator {
                                    ArticleDeduplicationService deduplicationService,
                                    DeterministicArticleSelector articleSelector,
                                    IntelligenceSummaryService summaryService) {
+        this(runRepository, feedRepository, articleRepository, summaryRepository, articleSourceRepository,
+                feedService, feedFetcher, rssParser, articleNormalizer, deduplicationService,
+                articleSelector, summaryService, null);
+    }
+
+    @Autowired
+    public IntelligenceCoordinator(IntelligenceRunRepository runRepository,
+                                   RssFeedRepository feedRepository,
+                                   ArticleRepository articleRepository,
+                                   ArticleSummaryRepository summaryRepository,
+                                   ArticleSourceRepository articleSourceRepository,
+                                   FeedManagementService feedService,
+                                   FeedFetcher feedFetcher,
+                                   RssParser rssParser,
+                                   ArticleNormalizer articleNormalizer,
+                                   ArticleDeduplicationService deduplicationService,
+                                   DeterministicArticleSelector articleSelector,
+                                   IntelligenceSummaryService summaryService,
+                                   @org.springframework.lang.Nullable ArticleRankingService articleRankingService) {
         this.runRepository = runRepository;
         this.feedRepository = feedRepository;
         this.articleRepository = articleRepository;
@@ -76,6 +104,7 @@ public class IntelligenceCoordinator {
         this.deduplicationService = deduplicationService;
         this.articleSelector = articleSelector;
         this.summaryService = summaryService;
+        this.articleRankingService = articleRankingService;
     }
 
     public record ExecutionOutcome(
@@ -363,6 +392,22 @@ public class IntelligenceCoordinator {
                             run.setSummariesFailed(run.getSummariesFailed() + 1);
                         }
                     }
+                }
+            }
+
+            // Stage 7: Daily Ranking of Unread Summarized Articles (last 24h)
+            if (articleRankingService != null) {
+                try {
+                    LocalDate rankingDate = LocalDate.now(ZoneId.of(schedulerZone));
+                    int remainingBudget = Math.max(0, maxTokensPerRun - cumulativeTokens);
+                    ArticleRankingService.RankingOutcome rankingOutcome =
+                            articleRankingService.rankDailyArticles(rankingDate, remainingBudget);
+                    cumulativeTokens += rankingOutcome.tokensUsed();
+                    cumulativeCost = cumulativeCost.add(rankingOutcome.estimatedCost());
+                    log.info("Stage 7 daily ranking completed: {} articles ranked ({})",
+                            rankingOutcome.rankedCount(), rankingOutcome.scoringMode());
+                } catch (Exception e) {
+                    log.warn("Stage 7 daily ranking failed (non-fatal): {}", e.getMessage());
                 }
             }
 

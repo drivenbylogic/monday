@@ -4,9 +4,13 @@ import com.monday.app.intelligence.dto.ArticleFeedItemDto;
 import com.monday.app.intelligence.entity.Article;
 import com.monday.app.intelligence.entity.ArticleSource;
 import com.monday.app.intelligence.entity.ArticleSummary;
+import com.monday.app.intelligence.entity.DailyArticleRanking;
 import com.monday.app.intelligence.repository.ArticleRepository;
 import com.monday.app.intelligence.repository.ArticleSourceRepository;
 import com.monday.app.intelligence.repository.ArticleSummaryRepository;
+import com.monday.app.intelligence.repository.DailyArticleRankingRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -14,7 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -25,13 +31,26 @@ public class ArticleFeedService {
     private final ArticleRepository articleRepository;
     private final ArticleSummaryRepository summaryRepository;
     private final ArticleSourceRepository articleSourceRepository;
+    private final DailyArticleRankingRepository rankingRepository;
+
+    @Value("${intelligence.scheduler.zone:Asia/Kolkata}")
+    private String schedulerZone = "Asia/Kolkata";
 
     public ArticleFeedService(ArticleRepository articleRepository,
                               ArticleSummaryRepository summaryRepository,
                               ArticleSourceRepository articleSourceRepository) {
+        this(articleRepository, summaryRepository, articleSourceRepository, null);
+    }
+
+    @Autowired
+    public ArticleFeedService(ArticleRepository articleRepository,
+                              ArticleSummaryRepository summaryRepository,
+                              ArticleSourceRepository articleSourceRepository,
+                              @org.springframework.lang.Nullable DailyArticleRankingRepository rankingRepository) {
         this.articleRepository = articleRepository;
         this.summaryRepository = summaryRepository;
         this.articleSourceRepository = articleSourceRepository;
+        this.rankingRepository = rankingRepository;
     }
 
     @Transactional(readOnly = true)
@@ -49,8 +68,11 @@ public class ArticleFeedService {
         String cleanSearch = (search != null && !search.isBlank()) ? search.trim() : null;
 
         Page<Article> articlesPage;
+        LocalDate rankingDate = LocalDate.now(ZoneId.of(schedulerZone));
         String normalizedSort = sortBy != null ? sortBy.trim().toLowerCase() : "published_desc";
-        if (normalizedSort.equals("added_asc") || normalizedSort.equals("addedtime_asc") || normalizedSort.equals("createdat_asc")) {
+        if (normalizedSort.equals("rank") || normalizedSort.equals("ranking") || normalizedSort.equals("rank_asc") || normalizedSort.equals("importance")) {
+            articlesPage = articleRepository.searchArticlesByRank(rankingDate, cleanArea, feedId, bookmarked, cleanSearch, pageable);
+        } else if (normalizedSort.equals("added_asc") || normalizedSort.equals("addedtime_asc") || normalizedSort.equals("createdat_asc")) {
             articlesPage = articleRepository.searchArticlesByAddedTimeAsc(cleanArea, feedId, bookmarked, cleanSearch, pageable);
         } else if (normalizedSort.equals("added_desc") || normalizedSort.equals("addedtime") || normalizedSort.equals("addedtime_desc") || normalizedSort.equals("createdat") || normalizedSort.equals("added")) {
             articlesPage = articleRepository.searchArticlesByAddedTime(cleanArea, feedId, bookmarked, cleanSearch, pageable);
@@ -82,10 +104,22 @@ public class ArticleFeedService {
             }
         }
 
+        // Batch load today's rankings
+        Map<UUID, DailyArticleRanking> rankingsMap = new HashMap<>();
+        if (rankingRepository != null && !articleIds.isEmpty()) {
+            List<DailyArticleRanking> rankings = rankingRepository.findByRankingDateAndArticleIdIn(rankingDate, articleIds);
+            for (DailyArticleRanking r : rankings) {
+                if (r.getArticle() != null && r.getArticle().getId() != null) {
+                    rankingsMap.put(r.getArticle().getId(), r);
+                }
+            }
+        }
+
         List<ArticleFeedItemDto> dtoList = articlesPage.getContent().stream()
                 .map(article -> {
                     ArticleSummary summary = summariesMap.get(article.getId());
                     ArticleSource source = sourcesMap.get(article.getId());
+                    DailyArticleRanking ranking = rankingsMap.get(article.getId());
 
                     String sourceName = source != null && source.getFeed() != null
                             ? source.getFeed().getName()
@@ -115,7 +149,10 @@ public class ArticleFeedService {
                             summary != null ? summary.getEstimatedCost() : null,
                             Boolean.TRUE.equals(article.getBookmarked()),
                             Boolean.TRUE.equals(article.getIsRead()),
-                            article.getProcessingStatus()
+                            article.getProcessingStatus(),
+                            ranking != null ? ranking.getRank() : null,
+                            ranking != null ? ranking.getFinalScore() : null,
+                            ranking != null ? ranking.getRationale() : null
                     );
                 })
                 .collect(Collectors.toList());

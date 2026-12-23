@@ -15,9 +15,11 @@ import com.monday.app.intelligence.dto.DashboardStatsDto;
 import com.monday.app.intelligence.entity.Article;
 import com.monday.app.intelligence.entity.ArticleSource;
 import com.monday.app.intelligence.entity.ArticleSummary;
+import com.monday.app.intelligence.entity.DailyArticleRanking;
 import com.monday.app.intelligence.repository.ArticleRepository;
 import com.monday.app.intelligence.repository.ArticleSourceRepository;
 import com.monday.app.intelligence.repository.ArticleSummaryRepository;
+import com.monday.app.intelligence.repository.DailyArticleRankingRepository;
 import com.monday.app.intelligence.service.DashboardStatsService;
 import com.monday.app.project.entity.Milestone;
 import com.monday.app.project.entity.Project;
@@ -78,6 +80,9 @@ public class HomeDashboardService {
     private final ArticleSourceRepository articleSourceRepository;
     private final DashboardStatsService dashboardStatsService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private DailyArticleRankingRepository dailyArticleRankingRepository;
 
     public HomeDashboardService(EventRepository eventRepository,
                                 TaskRepository taskRepository,
@@ -1112,11 +1117,26 @@ public class HomeDashboardService {
 
         List<IntelligenceAgendaSummaryDto.IntelligenceArticleSummaryDto> topArticles = new ArrayList<>();
         try {
-            if (articleRepository != null) {
+            List<Article> topRecent = Collections.emptyList();
+            if (dailyArticleRankingRepository != null) {
+                List<DailyArticleRanking> ranked = dailyArticleRankingRepository.findByRankingDateWithArticleOrderByRankAsc(date);
+                if (ranked != null && !ranked.isEmpty()) {
+                    topRecent = ranked.stream()
+                            .map(DailyArticleRanking::getArticle)
+                            .filter(Objects::nonNull)
+                            .limit(5)
+                            .toList();
+                }
+            }
+
+            if (topRecent.isEmpty() && articleRepository != null) {
                 OffsetDateTime cutoff = date.minusDays(7).atStartOfDay().atOffset(ZoneOffset.UTC);
                 List<Article> recent = articleRepository.findRecentArticles(cutoff);
                 int limit = Math.min(5, recent.size());
-                List<Article> topRecent = recent.subList(0, limit);
+                topRecent = recent.subList(0, limit);
+            }
+
+            if (!topRecent.isEmpty()) {
                 List<UUID> topArticleIds = topRecent.stream().map(Article::getId).toList();
 
                 Map<UUID, ArticleSummary> summariesMap = new HashMap<>();

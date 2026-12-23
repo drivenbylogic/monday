@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +32,9 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
 
     @Query("SELECT a FROM Article a WHERE a.isDeleted = false AND a.createdAt >= :cutoff ORDER BY a.publishedAt DESC NULLS LAST, a.firstSeenAt DESC")
     List<Article> findRecentArticles(@Param("cutoff") OffsetDateTime cutoff);
+
+    @Query("SELECT a FROM Article a WHERE a.isDeleted = false AND (a.isRead = false OR a.isRead IS NULL) AND a.duplicateOfId IS NULL AND a.createdAt >= :cutoff ORDER BY a.publishedAt DESC NULLS LAST, a.firstSeenAt DESC")
+    List<Article> findRecentUnreadArticlesForRanking(@Param("cutoff") OffsetDateTime cutoff);
 
     // Published date - Newest to Oldest
     @Query(value = """
@@ -184,6 +188,45 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
             Pageable pageable
     );
 
+    // Daily ranking order (ranked articles 1..N first, then unranked newest-first)
+    @Query(value = """
+        SELECT a FROM Article a
+        LEFT JOIN DailyArticleRanking r ON r.article.id = a.id AND r.rankingDate = :rankingDate
+        WHERE a.isDeleted = false
+          AND (:area IS NULL OR :area = '' OR
+               LOWER(a.areaOfInterest) = LOWER(:area) OR
+               EXISTS (SELECT 1 FROM ArticleSource s WHERE s.article.id = a.id AND LOWER(s.feed.areaOfInterest) = LOWER(:area)))
+          AND (:feedId IS NULL OR EXISTS (SELECT 1 FROM ArticleSource s WHERE s.article.id = a.id AND s.feed.id = :feedId))
+          AND (:bookmarked IS NULL OR a.bookmarked = :bookmarked)
+          AND (:search IS NULL OR :search = '' OR
+               LOWER(a.title) LIKE LOWER(CONCAT('%', :search, '%')) OR
+               LOWER(a.description) LIKE LOWER(CONCAT('%', :search, '%')) OR
+               LOWER(a.author) LIKE LOWER(CONCAT('%', :search, '%')))
+        ORDER BY COALESCE(r.rank, 999999) ASC, a.publishedAt DESC NULLS LAST, a.firstSeenAt DESC
+    """,
+    countQuery = """
+        SELECT count(a) FROM Article a
+        WHERE a.isDeleted = false
+          AND (:area IS NULL OR :area = '' OR
+               LOWER(a.areaOfInterest) = LOWER(:area) OR
+               EXISTS (SELECT 1 FROM ArticleSource s WHERE s.article.id = a.id AND LOWER(s.feed.areaOfInterest) = LOWER(:area)))
+          AND (:feedId IS NULL OR EXISTS (SELECT 1 FROM ArticleSource s WHERE s.article.id = a.id AND s.feed.id = :feedId))
+          AND (:bookmarked IS NULL OR a.bookmarked = :bookmarked)
+          AND (:search IS NULL OR :search = '' OR
+               LOWER(a.title) LIKE LOWER(CONCAT('%', :search, '%')) OR
+               LOWER(a.description) LIKE LOWER(CONCAT('%', :search, '%')) OR
+               LOWER(a.author) LIKE LOWER(CONCAT('%', :search, '%')))
+    """)
+    Page<Article> searchArticlesByRank(
+            @Param("rankingDate") LocalDate rankingDate,
+            @Param("area") String area,
+            @Param("feedId") UUID feedId,
+            @Param("bookmarked") Boolean bookmarked,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+
     @Modifying
     @Query(value = """
         DELETE FROM article_sources WHERE article_id IN (
@@ -192,6 +235,7 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
         )
     """, nativeQuery = true)
     int deleteOldArticleSources(@Param("cutoff") OffsetDateTime cutoff);
+
 
     @Modifying
     @Query(value = """
@@ -202,6 +246,7 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
     """, nativeQuery = true)
     int deleteOldArticleSummaries(@Param("cutoff") OffsetDateTime cutoff);
 
+
     @Modifying
     @Query(value = """
         DELETE FROM article_classifications WHERE article_id IN (
@@ -210,6 +255,7 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
         )
     """, nativeQuery = true)
     int deleteOldArticleClassifications(@Param("cutoff") OffsetDateTime cutoff);
+
 
     @Modifying
     @Query(value = """
@@ -220,6 +266,7 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
     """, nativeQuery = true)
     int deleteOldDailySelections(@Param("cutoff") OffsetDateTime cutoff);
 
+
     @Modifying
     @Query(value = """
         UPDATE articles SET duplicate_of_id = NULL WHERE duplicate_of_id IN (
@@ -228,6 +275,7 @@ public interface ArticleRepository extends JpaRepository<Article, UUID> {
         )
     """, nativeQuery = true)
     int clearOldArticleDuplicateRefs(@Param("cutoff") OffsetDateTime cutoff);
+
 
     @Modifying
     @Query(value = """
