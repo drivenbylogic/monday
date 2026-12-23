@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -49,6 +50,21 @@ public class MilestoneController {
     @RequestMapping(value = "/{id}/unarchive", method = {RequestMethod.PATCH, RequestMethod.POST})
     public ResponseEntity<Milestone> unarchiveMilestone(@PathVariable UUID id) {
         return ResponseEntity.ok(milestoneService.unarchive(id));
+    }
+
+    public record FreezeRequest(Integer days) {}
+
+    @PostMapping("/{id}/freeze")
+    public ResponseEntity<Map<String, Object>> freezeMilestone(
+            @PathVariable UUID id,
+            @RequestBody(required = false) FreezeRequest req) {
+        int days = (req != null && req.days() != null) ? req.days() : 1;
+        return ResponseEntity.ok(milestoneService.freeze(id, days));
+    }
+
+    @PostMapping("/{id}/unfreeze")
+    public ResponseEntity<Map<String, Object>> unfreezeMilestone(@PathVariable UUID id) {
+        return ResponseEntity.ok(milestoneService.unfreeze(id));
     }
 
     @DeleteMapping("/{id}")

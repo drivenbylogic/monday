@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -108,5 +109,20 @@ public class ProjectController {
     public ResponseEntity<com.monday.app.project.dto.DeepWorkAnalyticsResponse> getDeepWorkAnalytics(
             @RequestParam(required = false, defaultValue = "2") int weeks) {
         return ResponseEntity.ok(projectService.getDeepWorkAnalytics(weeks));
+    }
+
+    public record ProjectFreezeRequest(Integer days) {}
+
+    @PostMapping("/{id}/freeze")
+    public ResponseEntity<Map<String, Object>> freezeProject(
+            @PathVariable UUID id,
+            @RequestBody(required = false) ProjectFreezeRequest req) {
+        int days = (req != null && req.days() != null) ? req.days() : 1;
+        return ResponseEntity.ok(projectService.freezeProject(id, days));
+    }
+
+    @PostMapping("/{id}/unfreeze")
+    public ResponseEntity<Map<String, Object>> unfreezeProject(@PathVariable UUID id) {
+        return ResponseEntity.ok(projectService.unfreezeProject(id));
     }
 }

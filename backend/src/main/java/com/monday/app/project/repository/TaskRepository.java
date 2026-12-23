@@ -211,6 +211,52 @@ public class TaskRepository {
         jdbc.update(sql, new MapSqlParameterSource("milestoneId", milestoneId));
     }
 
+    public int freezeByProjectId(UUID projectId, Instant frozenUntil) {
+        String sql = """
+                UPDATE tasks
+                SET frozen_until = :frozenUntil
+                WHERE (project_id = :projectId
+                       OR milestone_id IN (SELECT id FROM milestones WHERE project_id = :projectId))
+                  AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED')
+                """;
+        return jdbc.update(sql, new MapSqlParameterSource()
+                .addValue("projectId", projectId)
+                .addValue("frozenUntil", Timestamp.from(frozenUntil)));
+    }
+
+    public int unfreezeByProjectId(UUID projectId) {
+        String sql = """
+                UPDATE tasks
+                SET frozen_until = NULL
+                WHERE (project_id = :projectId
+                       OR milestone_id IN (SELECT id FROM milestones WHERE project_id = :projectId))
+                  AND frozen_until IS NOT NULL
+                """;
+        return jdbc.update(sql, new MapSqlParameterSource("projectId", projectId));
+    }
+
+    public int freezeByMilestoneId(UUID milestoneId, Instant frozenUntil) {
+        String sql = """
+                UPDATE tasks
+                SET frozen_until = :frozenUntil
+                WHERE milestone_id = :milestoneId
+                  AND UPPER(status) NOT IN ('COMPLETED', 'CANCELLED')
+                """;
+        return jdbc.update(sql, new MapSqlParameterSource()
+                .addValue("milestoneId", milestoneId)
+                .addValue("frozenUntil", Timestamp.from(frozenUntil)));
+    }
+
+    public int unfreezeByMilestoneId(UUID milestoneId) {
+        String sql = """
+                UPDATE tasks
+                SET frozen_until = NULL
+                WHERE milestone_id = :milestoneId
+                  AND frozen_until IS NOT NULL
+                """;
+        return jdbc.update(sql, new MapSqlParameterSource("milestoneId", milestoneId));
+    }
+
     public Optional<Task> findNextByProjectId(UUID projectId) {
         String sql = """
                 SELECT * FROM tasks

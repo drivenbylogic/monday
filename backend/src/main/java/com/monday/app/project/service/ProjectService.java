@@ -617,4 +617,46 @@ public class ProjectService {
                 "Karthick Ravichandran"
         );
     }
+
+    @Transactional
+    public Map<String, Object> freezeProject(UUID projectId, int days) {
+        if (days < 1 || days > 365) {
+            throw new com.monday.app.shared.exception.BusinessRuleException(
+                    "INVALID_FREEZE_DAYS", "Freeze duration must be between 1 and 365 days");
+        }
+        projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project", projectId));
+        Instant frozenUntil = Instant.now().plus(days, ChronoUnit.DAYS);
+        int affected = taskRepository != null ? taskRepository.freezeByProjectId(projectId, frozenUntil) : 0;
+        if (cacheInvalidationService != null) {
+            cacheInvalidationService.evictAllAfterCommit(
+                    CacheNames.PROJECT_METRICS,
+                    CacheNames.PROJECT_VELOCITY,
+                    CacheNames.HOME_DASHBOARD
+            );
+        }
+        return Map.of(
+                "projectId", projectId.toString(),
+                "frozenUntil", frozenUntil.toString(),
+                "affectedTasks", affected
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> unfreezeProject(UUID projectId) {
+        projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project", projectId));
+        int affected = taskRepository != null ? taskRepository.unfreezeByProjectId(projectId) : 0;
+        if (cacheInvalidationService != null) {
+            cacheInvalidationService.evictAllAfterCommit(
+                    CacheNames.PROJECT_METRICS,
+                    CacheNames.PROJECT_VELOCITY,
+                    CacheNames.HOME_DASHBOARD
+            );
+        }
+        return Map.of(
+                "projectId", projectId.toString(),
+                "affectedTasks", affected
+        );
+    }
 }

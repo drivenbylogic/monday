@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -140,6 +142,36 @@ public class MilestoneService {
         Milestone saved = milestoneRepository.update(existing);
         evictMetrics();
         return saved;
+    }
+
+    @Transactional
+    public Map<String, Object> freeze(UUID id, int days) {
+        if (days < 1 || days > 365) {
+            throw new com.monday.app.shared.exception.BusinessRuleException(
+                    "INVALID_FREEZE_DAYS", "Freeze duration must be between 1 and 365 days");
+        }
+        milestoneRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Milestone", id));
+        Instant frozenUntil = Instant.now().plus(days, ChronoUnit.DAYS);
+        int affected = taskRepository != null ? taskRepository.freezeByMilestoneId(id, frozenUntil) : 0;
+        evictMetrics();
+        return Map.of(
+                "milestoneId", id.toString(),
+                "frozenUntil", frozenUntil.toString(),
+                "affectedTasks", affected
+        );
+    }
+
+    @Transactional
+    public Map<String, Object> unfreeze(UUID id) {
+        milestoneRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Milestone", id));
+        int affected = taskRepository != null ? taskRepository.unfreezeByMilestoneId(id) : 0;
+        evictMetrics();
+        return Map.of(
+                "milestoneId", id.toString(),
+                "affectedTasks", affected
+        );
     }
 
     @Transactional

@@ -1,6 +1,9 @@
 package com.monday.app.vehicle.service;
 
+import com.monday.app.shared.cache.CacheInvalidationService;
+import com.monday.app.shared.cache.CacheNames;
 import com.monday.app.shared.exception.ResourceNotFoundException;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.monday.app.vehicle.dto.*;
 import com.monday.app.vehicle.entity.VehicleObligation;
 import com.monday.app.vehicle.entity.VehicleTask;
@@ -23,13 +26,33 @@ public class VehicleTaskService {
     private final VehicleTaskRepository taskRepository;
     private final VehicleObligationRepository obligationRepository;
     private final VehicleRepository vehicleRepository;
+    private final CacheInvalidationService cacheInvalidationService;
 
     public VehicleTaskService(VehicleTaskRepository taskRepository,
                               VehicleObligationRepository obligationRepository,
                               VehicleRepository vehicleRepository) {
+        this(taskRepository, obligationRepository, vehicleRepository, null);
+    }
+
+    @Autowired
+    public VehicleTaskService(VehicleTaskRepository taskRepository,
+                              VehicleObligationRepository obligationRepository,
+                              VehicleRepository vehicleRepository,
+                              @org.springframework.lang.Nullable CacheInvalidationService cacheInvalidationService) {
         this.taskRepository = taskRepository;
         this.obligationRepository = obligationRepository;
         this.vehicleRepository = vehicleRepository;
+        this.cacheInvalidationService = cacheInvalidationService;
+    }
+
+    private void evictCaches() {
+        if (cacheInvalidationService != null) {
+            cacheInvalidationService.evictAllAfterCommit(
+                    CacheNames.VEHICLE_OVERVIEW,
+                    CacheNames.VEHICLE_ANALYTICS,
+                    CacheNames.HOME_DASHBOARD
+            );
+        }
     }
 
     // --- Tasks ---
@@ -61,6 +84,7 @@ public class VehicleTaskService {
         );
 
         VehicleTask saved = taskRepository.save(task);
+        evictCaches();
         return toTaskDto(saved);
     }
 
@@ -73,12 +97,14 @@ public class VehicleTaskService {
         task.setCompletedAt(completed ? Instant.now() : null);
 
         VehicleTask updated = taskRepository.update(task);
+        evictCaches();
         return toTaskDto(updated);
     }
 
     @Transactional
     public void deleteTask(UUID taskId) {
         taskRepository.deleteById(taskId);
+        evictCaches();
     }
 
     // --- Obligations ---
@@ -111,6 +137,7 @@ public class VehicleTaskService {
         );
 
         VehicleObligation saved = obligationRepository.save(obligation);
+        evictCaches();
         return toObligationDto(saved, LocalDate.now());
     }
 
@@ -126,12 +153,14 @@ public class VehicleTaskService {
         if (req.notes() != null) existing.setNotes(req.notes());
 
         VehicleObligation updated = obligationRepository.update(existing);
+        evictCaches();
         return toObligationDto(updated, LocalDate.now());
     }
 
     @Transactional
     public void deleteObligation(UUID id) {
         obligationRepository.deleteById(id);
+        evictCaches();
     }
 
     private VehicleTaskDto toTaskDto(VehicleTask t) {
